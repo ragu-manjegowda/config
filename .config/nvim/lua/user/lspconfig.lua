@@ -39,15 +39,13 @@ function M.define_lsp_attach_keymap(client, bufnr)
     -- <c-x><c-o> is also mapped to <c-d> in options.lua via wildchar
     vim.opt.omnifunc = "v:lua.vim.lsp.omnifunc"
 
-    ---@diagnostic disable-next-line: param-type-mismatch
-    if client.supports_method and client.supports_method(client, "textDocument/implementation", { bufnr = bufnr }) then
+    if client:supports_method("textDocument/declaration", bufnr) then
         utils.keymap({ "n", "v" }, "<leader>lD",
             "<cmd>lua vim.lsp.buf.declaration()<CR>",
             opts("LSP goto declaration", bufnr))
     end
 
-    ---@diagnostic disable-next-line: param-type-mismatch
-    if client.supports_method and client.supports_method(client, "textDocument/formatting", { bufnr = bufnr }) then
+    if client:supports_method("textDocument/formatting", bufnr) then
         utils.keymap({ "n", "v" }, "<leader>lf",
             "<cmd>lua vim.lsp.buf.format()<CR>",
             opts("LSP formatting", bufnr))
@@ -187,14 +185,11 @@ function M.markdown_setup()
     -- resolving completions for unindexed code blocks, ...
     return {
         capabilities = {
-            {
-                workspace = {
-                    didChangeWatchedFiles = {
-                        dynamicRegistration = true,
-                    },
+            workspace = {
+                didChangeWatchedFiles = {
+                    dynamicRegistration = true,
                 },
-            }
-
+            },
         }
     }
 end
@@ -352,8 +347,8 @@ function M.servers_opts()
             },
             ruby_lsp = {
                 init_options = {
-                    formatter = "standard",
-                    linters = { "standard" }
+                    formatter = "none",
+                    linters = {}
                 }
             },
             rust_analyzer = {
@@ -386,6 +381,9 @@ function M.servers_opts()
             -- https://github.com/standardrb/standard/wiki/IDE:-neovim
             standardrb = {
                 single_file_support = true
+            },
+            starpls = {
+                filetypes = { "bzl", "starlark" }
             },
             vimls = {},
             yamlls = {}

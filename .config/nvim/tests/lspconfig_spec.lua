@@ -82,7 +82,7 @@ describe("LSP Config", function()
                 local expected_servers = {
                     "bashls", "biome", "clangd", "cmake", "gopls",
                     "harper_ls", "jsonls", "lua_ls", "marksman",
-                    "pylsp", "ruby_lsp", "rust_analyzer", "standardrb",
+                    "pylsp", "ruby_lsp", "rust_analyzer", "standardrb", "starpls",
                     "vimls", "yamlls"
                 }
 
@@ -91,6 +91,27 @@ describe("LSP Config", function()
                         server .. " should be configured")
                 end
             end
+        end)
+
+        it("advertises Marksman file watching as a named workspace capability", function()
+            local capabilities = lspconfig_mod.servers_opts().servers.marksman.capabilities
+            assert.is_nil(capabilities[1])
+            assert.is_true(capabilities.workspace.didChangeWatchedFiles.dynamicRegistration)
+        end)
+
+        it("enables Starpls for Bazel files and standalone Starlark files", function()
+            local filetypes = lspconfig_mod.servers_opts().servers.starpls.filetypes
+            for _, name in ipairs({ "BUILD", "MODULE.bazel", "defs.bzl", "config.star" }) do
+                assert.is_true(vim.tbl_contains(filetypes, vim.filetype.match({ filename = name })), name)
+            end
+        end)
+
+        it("keeps StandardRB without loading it again through Ruby LSP", function()
+            local servers = lspconfig_mod.servers_opts().servers
+            assert.is_table(servers.standardrb)
+            local options = servers.ruby_lsp.init_options
+            assert.equals("none", options.formatter)
+            assert.equals("[]", vim.json.encode(options.linters))
         end)
 
         it("should configure lua_ls with hint.enable (user config)", function()
@@ -266,6 +287,26 @@ describe("LSP Config", function()
     end)
 
     describe("LspAttach Autocommand", function()
+        it("maps go-to-declaration only for buffers with a declaration provider", function()
+            local function map_for(supported)
+                local buffer = vim.api.nvim_create_buf(false, true)
+                local client = {
+                    supports_method = function(_, method, bufnr)
+                        assert.equals(buffer, bufnr)
+                        return method == supported
+                    end
+                }
+                lspconfig_mod.define_lsp_attach_keymap(client, buffer)
+                local mapping = vim.api.nvim_buf_call(buffer, function()
+                    return vim.fn.maparg("<leader>lD", "n", false, true)
+                end)
+                vim.api.nvim_buf_delete(buffer, { force = true })
+                return mapping.rhs
+            end
+            assert.matches("vim%.lsp%.buf%.declaration", map_for("textDocument/declaration"))
+            assert.is_nil(map_for("textDocument/implementation"))
+        end)
+
         it("should have LspAttach autocommand configured when loaded", function()
             if lspconfig_mod then
                 local autocmds = vim.api.nvim_get_autocmds({

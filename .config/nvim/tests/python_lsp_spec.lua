@@ -51,6 +51,51 @@ describe("Python analysis paths", function()
         assert.equals(join(shared, "bin/python"), python.resolve(project, shared).python)
     end)
 
+    it("uses the nearest project's declared import names without copying source files", function()
+        local source = dir(join(project, "src/ui"))
+        local app = join(source, "app.py")
+        vim.fn.writefile({ "class AndroidTVRemoteApp: pass" }, app)
+        local generated = dir(join(project, "generated modules"))
+        vim.fn.writefile({
+            "[tool.setuptools.package-dir]", 'android_tv_remote = "src"', '"" = "generated modules"',
+            'not_built = "missing"',
+        }, join(project, "pyproject.toml"))
+        local paths = python.resolve(dir(join(project, "tests")), shared)
+        assert.equals(2, #paths.mypy_sources)
+        local aliases = paths.mypy_sources[1]
+        assert.equals(app, vim.uv.fs_realpath(join(aliases, "android_tv_remote/ui/app.py")))
+        assert.is_nil(vim.uv.fs_lstat(join(aliases, "not_built")))
+        assert.equals(generated, paths.mypy_sources[2])
+        assert.same({}, paths.sources)
+        assert.is_nil(vim.uv.fs_lstat(join(project, "android_tv_remote")))
+
+        local nested = dir(join(project, "nested"))
+        vim.fn.writefile({ "[project]", 'name = "other"' }, join(nested, "pyproject.toml"))
+        assert.same({}, python.resolve(nested, shared).mypy_sources)
+    end)
+
+    it("passes generated roots to both analyzers but keeps temporary aliases out of Jedi", function()
+        dir(join(project, "src"))
+        vim.fn.writefile({ "[tool.setuptools]", 'package-dir = {demo = "src"}' }, join(project, "pyproject.toml"))
+        local config = {
+            root_dir = project,
+            settings = { pylsp = { plugins = { pylsp_mypy = {} } } },
+            cmd_env = { MYPYPATH = "build/generated" },
+        }
+        local rpc_start = require("luassert.stub").new(vim.lsp.rpc, "start", function(_, _, opts)
+            return opts.env
+        end)
+        local ok, env = pcall(python.start, {}, config)
+        rpc_start:revert()
+        assert.is_true(ok, tostring(env))
+        local sources = vim.split(env.MYPYPATH, ":", { plain = true })
+        assert.equals(join(project, "src"), vim.uv.fs_realpath(join(sources[1], "demo")))
+        assert.equals(join(project, "build/generated"), sources[2])
+        local jedi = config.settings.pylsp.plugins.jedi.extra_paths
+        assert.is_true(vim.tbl_contains(jedi, join(project, "build/generated")))
+        assert.is_false(vim.tbl_contains(jedi, sources[1]))
+    end)
+
     it("uses the buffer's Bazel package, not the editor cwd or a sibling target", function()
         vim.fn.writefile({}, join(project, "MODULE.bazel"))
         local package = dir(join(project, "apps/demo"))

@@ -50,6 +50,21 @@ local function sites(env, add)
     for _, site in ipairs(matches(env, "lib/python*/site-packages")) do add(site) end
 end
 
+local function mypy_sources(root, workspace)
+    local project = nearest(root, { "pyproject.toml" }, workspace)
+    if not project then return {} end
+    local python = vim.fn.exepath("python3")
+    if python == "" then return {} end
+    local helper = join(vim.fn.stdpath("config"), "bin/mypy-source-roots.py")
+    local result = vim.system({ python, "-I", "-S", helper, project, vim.fn.tempname() }, { text = true }):wait()
+    if result.code ~= 0 then
+        vim.notify("Cannot read Python source roots for " .. project .. ": " .. vim.trim(result.stderr),
+            vim.log.levels.WARN)
+        return {}
+    end
+    return vim.json.decode(result.stdout)
+end
+
 function M.resolve(root, shared)
     local workspace = nearest(root, workspaces)
     local local_root = nearest(root, { ".venv/bin/python" }, workspace)
@@ -94,7 +109,7 @@ function M.resolve(root, shared)
             end
         end
     end
-    return { python = python, fallbacks = fallbacks, sources = sources }
+    return { python = python, fallbacks = fallbacks, sources = sources, mypy_sources = mypy_sources(root, workspace) }
 end
 
 function M.start(dispatchers, config)
@@ -102,9 +117,14 @@ function M.start(dispatchers, config)
     local resolved = M.resolve(config.root_dir, shared)
     local plugins = config.settings.pylsp.plugins
     local env = vim.tbl_extend("force", {}, config.cmd_env or {})
+    local generated = vim.split(env.MYPYPATH or vim.env.MYPYPATH or "", ":", { plain = true, trimempty = true })
+    local extra_paths = vim.list_extend(vim.list_slice(resolved.fallbacks), resolved.sources)
+    for index, path in ipairs(generated) do
+        generated[index] = vim.fs.normalize(path:sub(1, 1) == "/" and path or join(config.root_dir, path))
+    end
     plugins.jedi = vim.tbl_extend("force", plugins.jedi or {}, {
         environment = resolved.python,
-        extra_paths = vim.list_extend(vim.list_slice(resolved.fallbacks), resolved.sources),
+        extra_paths = vim.list_extend(extra_paths, generated),
     })
     local python = resolved.python or vim.fn.exepath("python3")
     if python ~= "" then
@@ -116,9 +136,9 @@ function M.start(dispatchers, config)
         end
         plugins.pylsp_mypy.overrides = { true, "--python-executable", probe }
     end
-    if #resolved.sources > 0 then
-        local paths = vim.list_slice(resolved.sources)
-        if vim.env.MYPYPATH and vim.env.MYPYPATH ~= "" then paths[#paths + 1] = vim.env.MYPYPATH end
+    local paths = vim.list_extend(resolved.mypy_sources, resolved.sources)
+    vim.list_extend(paths, generated)
+    if #paths > 0 then
         env.MYPYPATH = table.concat(paths, ":")
     end
     local server = join(shared, "bin/pylsp")
