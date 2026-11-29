@@ -44,6 +44,14 @@ In a Python buffer, `<leader>lf` targets 79 columns by default; project
 formatter settings take precedence. Ruff's import rule (`I`) also sorts
 imports on format without removing unused ones.
 
+## Lua and C++ formatting
+
+In Lua, `<leader>lf` targets 79 columns by default. A project that defines
+its own `Lua.format.defaultConfig` replaces that default.
+
+In C++, `clangd` reads the applicable `.clang-format` file; it has no LSP
+setting for the column limit.
+
 ## Ruby LSP
 
 StandardRB handles Ruby formatting and style diagnostics. Ruby LSP still

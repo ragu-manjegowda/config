@@ -204,7 +204,8 @@ function M.gopls_setup()
     local goroot = ""
 
     if utils.is_bazel_project() then
-        goroot = cwd .. "/bazel-" .. cwd:match("/([^/]*)$") .. "/external/go_sdk"
+        goroot = cwd ..
+        "/bazel-" .. cwd:match("/([^/]*)$") .. "/external/go_sdk"
         if vim.fn.isdirectory(goroot) ~= 1 then
             goroot = ""
         end
@@ -275,7 +276,7 @@ end
 -- Define LSP servers to be setup
 ---@return table
 function M.servers_opts()
-    local python_line_length = 79
+    local line_length = 79
     return {
         servers = {
             bashls = {},
@@ -305,6 +306,11 @@ function M.servers_opts()
                             keywordSnippet = "Both",
                             callSnippet = "Both"
                         },
+                        format = {
+                            defaultConfig = {
+                                max_line_length = tostring(line_length)
+                            }
+                        },
                         hint = { enable = true },
                         telemetry = { enable = false }
                     }
@@ -327,14 +333,14 @@ function M.servers_opts()
                             pylsp_mypy = { enabled = true },
                             ruff = {
                                 enabled = true,
-                                lineLength = python_line_length,
+                                lineLength = line_length,
                                 extendSelect = { "D", "E", "F", "I" },
                                 format = { "I" },
                                 pydocstyle = { convention = "google" }
                             },
                             black = {
                                 enabled = true,
-                                line_length = python_line_length
+                                line_length = line_length
                             },
                             pycodestyle = { enabled = false }, -- disable to avoid conflicts
                             autopep8 = { enabled = false },
@@ -342,7 +348,7 @@ function M.servers_opts()
                         },
                         signatures = {
                             formatter = "black",
-                            line_length = python_line_length
+                            line_length = line_length
                         }
                     }
                 }

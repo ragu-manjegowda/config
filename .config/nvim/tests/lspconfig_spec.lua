@@ -82,7 +82,8 @@ describe("LSP Config", function()
                 local expected_servers = {
                     "bashls", "biome", "clangd", "cmake", "gopls",
                     "harper_ls", "jsonls", "lua_ls", "marksman",
-                    "pylsp", "ruby_lsp", "rust_analyzer", "standardrb", "starpls",
+                    "pylsp", "ruby_lsp", "rust_analyzer", "standardrb",
+                    "starpls",
                     "vimls", "yamlls"
                 }
 
@@ -93,26 +94,48 @@ describe("LSP Config", function()
             end
         end)
 
-        it("advertises Marksman file watching as a named workspace capability", function()
-            local capabilities = lspconfig_mod.servers_opts().servers.marksman.capabilities
-            assert.is_nil(capabilities[1])
-            assert.is_true(capabilities.workspace.didChangeWatchedFiles.dynamicRegistration)
-        end)
+        it("advertises Marksman file watching as a named workspace capability",
+            function()
+                local capabilities = lspconfig_mod.servers_opts().servers
+                .marksman.capabilities
+                assert.is_nil(capabilities[1])
+                assert.is_true(capabilities.workspace.didChangeWatchedFiles
+                .dynamicRegistration)
+            end)
 
-        it("enables Starpls for Bazel files and standalone Starlark files", function()
-            local filetypes = lspconfig_mod.servers_opts().servers.starpls.filetypes
-            for _, name in ipairs({ "BUILD", "MODULE.bazel", "defs.bzl", "config.star" }) do
-                assert.is_true(vim.tbl_contains(filetypes, vim.filetype.match({ filename = name })), name)
-            end
-        end)
+        it("enables Starpls for Bazel files and standalone Starlark files",
+            function()
+                local filetypes = lspconfig_mod.servers_opts().servers.starpls
+                .filetypes
+                for _, name in ipairs({ "BUILD", "MODULE.bazel", "defs.bzl", "config.star" }) do
+                    assert.is_true(
+                    vim.tbl_contains(filetypes,
+                        vim.filetype.match({ filename = name })), name)
+                end
+            end)
 
-        it("keeps StandardRB without loading it again through Ruby LSP", function()
-            local servers = lspconfig_mod.servers_opts().servers
-            assert.is_table(servers.standardrb)
-            local options = servers.ruby_lsp.init_options
-            assert.equals("none", options.formatter)
-            assert.equals("[]", vim.json.encode(options.linters))
-        end)
+        it("keeps StandardRB without loading it again through Ruby LSP",
+            function()
+                local servers = lspconfig_mod.servers_opts().servers
+                assert.is_table(servers.standardrb)
+                local options = servers.ruby_lsp.init_options
+                assert.equals("none", options.formatter)
+                assert.equals("[]", vim.json.encode(options.linters))
+            end)
+
+        it("targets 79 columns in LuaLS and in Neovim's own workspace",
+            function()
+                local servers = lspconfig_mod.servers_opts().servers
+                local default = servers.lua_ls.settings.Lua.format
+                .defaultConfig
+                local path = vim.fs.joinpath(vim.fn.stdpath("config"),
+                    ".luarc.json")
+                local project = vim.json.decode(table.concat(
+                vim.fn.readfile(path), "\n"))
+                assert.equals("79", default.max_line_length)
+                assert.equals(default.max_line_length,
+                    project.format.defaultConfig.max_line_length)
+            end)
 
         it("should configure lua_ls with hint.enable (user config)", function()
             if lspconfig_mod and lspconfig_mod.servers_opts then
@@ -123,14 +146,15 @@ describe("LSP Config", function()
             end
         end)
 
-        it("should configure lua_ls telemetry disabled (user config)", function()
-            if lspconfig_mod and lspconfig_mod.servers_opts then
-                local opts = lspconfig_mod.servers_opts()
-                local lua_ls = opts.servers.lua_ls
-                assert.is_false(lua_ls.settings.Lua.telemetry.enable,
-                    "lua_ls should have telemetry disabled per user config")
-            end
-        end)
+        it("should configure lua_ls telemetry disabled (user config)",
+            function()
+                if lspconfig_mod and lspconfig_mod.servers_opts then
+                    local opts = lspconfig_mod.servers_opts()
+                    local lua_ls = opts.servers.lua_ls
+                    assert.is_false(lua_ls.settings.Lua.telemetry.enable,
+                        "lua_ls should have telemetry disabled per user config")
+                end
+            end)
 
         it("should configure pylsp with ruff enabled (user config)", function()
             if lspconfig_mod and lspconfig_mod.servers_opts then
@@ -140,7 +164,8 @@ describe("LSP Config", function()
                     "pylsp should have ruff enabled per user config")
                 assert.equals(79, pylsp.settings.pylsp.plugins.ruff.lineLength)
                 assert.same({ "I" }, pylsp.settings.pylsp.plugins.ruff.format)
-                assert.is_true(vim.tbl_contains(pylsp.settings.pylsp.plugins.ruff.extendSelect, "I"))
+                assert.is_true(vim.tbl_contains(
+                pylsp.settings.pylsp.plugins.ruff.extendSelect, "I"))
             end
         end)
 
@@ -150,31 +175,37 @@ describe("LSP Config", function()
                 local pylsp = opts.servers.pylsp
                 assert.is_true(pylsp.settings.pylsp.plugins.black.enabled,
                     "pylsp should have black enabled per user config")
-                assert.equals(79, pylsp.settings.pylsp.plugins.black.line_length)
+                assert.equals(79, pylsp.settings.pylsp.plugins.black
+                .line_length)
             end
         end)
 
-        it("should configure rust_analyzer with inlay hints (user config)", function()
-            if lspconfig_mod and lspconfig_mod.servers_opts then
-                local opts = lspconfig_mod.servers_opts()
-                local rust = opts.servers.rust_analyzer
-                assert.is_true(rust.settings["rust-analyzer"].inlayHints.enabled,
-                    "rust_analyzer should have inlayHints enabled per user config")
-            end
-        end)
+        it("should configure rust_analyzer with inlay hints (user config)",
+            function()
+                if lspconfig_mod and lspconfig_mod.servers_opts then
+                    local opts = lspconfig_mod.servers_opts()
+                    local rust = opts.servers.rust_analyzer
+                    assert.is_true(
+                        rust.settings["rust-analyzer"].inlayHints.enabled,
+                        "rust_analyzer should have inlayHints enabled per user config")
+                end
+            end)
 
-        it("should configure harper_ls for specific filetypes (user config)", function()
-            if lspconfig_mod and lspconfig_mod.servers_opts then
-                local opts = lspconfig_mod.servers_opts()
-                local harper = opts.servers.harper_ls
-                assert.is_table(harper.filetypes)
-                -- User config limits harper to html and toml
-                local has_html = vim.tbl_contains(harper.filetypes, "html")
-                local has_toml = vim.tbl_contains(harper.filetypes, "toml")
-                assert.is_true(has_html, "harper_ls should include html per user config")
-                assert.is_true(has_toml, "harper_ls should include toml per user config")
-            end
-        end)
+        it("should configure harper_ls for specific filetypes (user config)",
+            function()
+                if lspconfig_mod and lspconfig_mod.servers_opts then
+                    local opts = lspconfig_mod.servers_opts()
+                    local harper = opts.servers.harper_ls
+                    assert.is_table(harper.filetypes)
+                    -- User config limits harper to html and toml
+                    local has_html = vim.tbl_contains(harper.filetypes, "html")
+                    local has_toml = vim.tbl_contains(harper.filetypes, "toml")
+                    assert.is_true(has_html,
+                        "harper_ls should include html per user config")
+                    assert.is_true(has_toml,
+                        "harper_ls should include toml per user config")
+                end
+            end)
     end)
 
     describe("clangd_setup()", function()
@@ -206,7 +237,8 @@ describe("LSP Config", function()
         it("should include background-index flag (user config)", function()
             if lspconfig_mod and lspconfig_mod.clangd_setup then
                 local config = lspconfig_mod.clangd_setup()
-                local has_bg_index = vim.tbl_contains(config.cmd, "--background-index")
+                local has_bg_index = vim.tbl_contains(config.cmd,
+                    "--background-index")
                 assert.is_true(has_bg_index,
                     "clangd should have --background-index per user config")
             end
@@ -215,7 +247,8 @@ describe("LSP Config", function()
         it("should include clang-tidy flag (user config)", function()
             if lspconfig_mod and lspconfig_mod.clangd_setup then
                 local config = lspconfig_mod.clangd_setup()
-                local has_clang_tidy = vim.tbl_contains(config.cmd, "--clang-tidy")
+                local has_clang_tidy = vim.tbl_contains(config.cmd,
+                    "--clang-tidy")
                 assert.is_true(has_clang_tidy,
                     "clangd should have --clang-tidy per user config")
             end
@@ -224,7 +257,8 @@ describe("LSP Config", function()
         it("should have header-insertion=never (user config)", function()
             if lspconfig_mod and lspconfig_mod.clangd_setup then
                 local config = lspconfig_mod.clangd_setup()
-                local has_header_never = vim.tbl_contains(config.cmd, "--header-insertion=never")
+                local has_header_never = vim.tbl_contains(config.cmd,
+                    "--header-insertion=never")
                 assert.is_true(has_header_never,
                     "clangd should have --header-insertion=never per user config")
             end
@@ -279,44 +313,50 @@ describe("LSP Config", function()
             end
         end)
 
-        it("should configure directory filters for bazel (user config)", function()
-            if lspconfig_mod and lspconfig_mod.gopls_setup then
-                local config = lspconfig_mod.gopls_setup()
-                assert.is_table(config.settings.gopls.directoryFilters,
-                    "gopls should have directoryFilters per user config")
-            end
-        end)
+        it("should configure directory filters for bazel (user config)",
+            function()
+                if lspconfig_mod and lspconfig_mod.gopls_setup then
+                    local config = lspconfig_mod.gopls_setup()
+                    assert.is_table(config.settings.gopls.directoryFilters,
+                        "gopls should have directoryFilters per user config")
+                end
+            end)
     end)
 
     describe("LspAttach Autocommand", function()
-        it("maps go-to-declaration only for buffers with a declaration provider", function()
-            local function map_for(supported)
-                local buffer = vim.api.nvim_create_buf(false, true)
-                local client = {
-                    supports_method = function(_, method, bufnr)
-                        assert.equals(buffer, bufnr)
-                        return method == supported
-                    end
-                }
-                lspconfig_mod.define_lsp_attach_keymap(client, buffer)
-                local mapping = vim.api.nvim_buf_call(buffer, function()
-                    return vim.fn.maparg("<leader>lD", "n", false, true)
-                end)
-                vim.api.nvim_buf_delete(buffer, { force = true })
-                return mapping.rhs
-            end
-            assert.matches("vim%.lsp%.buf%.declaration", map_for("textDocument/declaration"))
-            assert.is_nil(map_for("textDocument/implementation"))
-        end)
+        it(
+        "maps go-to-declaration only for buffers with a declaration provider",
+            function()
+                local function map_for(supported)
+                    local buffer = vim.api.nvim_create_buf(false, true)
+                    local client = {
+                        supports_method = function(_, method, bufnr)
+                            assert.equals(buffer, bufnr)
+                            return method == supported
+                        end
+                    }
+                    lspconfig_mod.define_lsp_attach_keymap(client, buffer)
+                    local mapping = vim.api.nvim_buf_call(buffer, function()
+                        return vim.fn.maparg("<leader>lD", "n", false, true)
+                    end)
+                    vim.api.nvim_buf_delete(buffer, { force = true })
+                    return mapping.rhs
+                end
+                assert.matches("vim%.lsp%.buf%.declaration",
+                    map_for("textDocument/declaration"))
+                assert.is_nil(map_for("textDocument/implementation"))
+            end)
 
-        it("should have LspAttach autocommand configured when loaded", function()
-            if lspconfig_mod then
-                local autocmds = vim.api.nvim_get_autocmds({
-                    group = "lsp attach",
-                    event = "LspAttach"
-                })
-                assert.is_true(#autocmds > 0, "LspAttach autocmd should exist")
-            end
-        end)
+        it("should have LspAttach autocommand configured when loaded",
+            function()
+                if lspconfig_mod then
+                    local autocmds = vim.api.nvim_get_autocmds({
+                        group = "lsp attach",
+                        event = "LspAttach"
+                    })
+                    assert.is_true(#autocmds > 0,
+                        "LspAttach autocmd should exist")
+                end
+            end)
     end)
 end)

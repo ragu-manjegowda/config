@@ -17,6 +17,7 @@
     },
     "format": {
         "defaultConfig": {
+            "max_line_length": "79",
             "quote_style": "double"
         }
     },
