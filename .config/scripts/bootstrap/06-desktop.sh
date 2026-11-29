@@ -45,6 +45,7 @@ render_user_config "${MISC_DIR}/etc/greetd/config.toml" "$_rendered_greetd"
 install_validated_admin_config \
     "$_rendered_greetd" /etc/greetd/config.toml _validate_greetd
 rm -f "$_rendered_greetd"
+bash "${HOME}/.config/scripts/setup-login-keymaps.sh"
 
 log_info "Login and lockscreen media keys..."
 check_copy "${MISC_DIR}/usr/local/libexec/login-media-keys" \

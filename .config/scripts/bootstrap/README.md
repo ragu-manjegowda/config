@@ -82,6 +82,20 @@ Run package restoration regression checks with:
 python3 ~/.config/scripts/bootstrap/tests/test_packages.py
 ```
 
+### Greetd keyboard layouts
+
+Step 6 installs an F6 toggle between US QWERTY and Colemak-DH (ANSI) for greetd.
+To install just this change without replacing your existing greetd session command, run
+`bash ~/.config/scripts/setup-login-keymaps.sh`, then reboot when convenient. The
+installer does not restart greetd or Awesome. Early boot keeps the existing console keymap.
+
+At the text greeter, press **F6** before entering your password. The greeting is a
+shortcut hint, not an active-layout indicator. To check the layout, type the physical
+QWERTY **E** key in the username field: it yields **e** on QWERTY and **f** on
+Colemak-DH. Clear the field with **Ctrl+U**. The Linux console shares keymaps, so
+plain F6 also toggles layouts on text VTs after greetd starts; **Alt+F6** still
+switches VTs. The toggle does not change the X11 desktop or lock screen layout.
+
 ### Awesome session safety
 
 The Awesome session launches `~/.local/bin/awesome-session`, a relative symlink

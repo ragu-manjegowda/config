@@ -47,6 +47,11 @@ on:
       - ".config/scripts/bootstrap/04-hardware.sh"
       - ".config/scripts/bootstrap/05-services.sh"
       - ".config/scripts/bootstrap/06-desktop.sh"
+      - ".config/scripts/setup-login-keymaps.sh"
+      - ".config/scripts/bootstrap/login-keymap.py"
+      - ".config/scripts/bootstrap/tests/test_login_keymap.py"
+      - ".config/misc/etc/tuigreet/config.toml"
+      - ".config/misc/etc/systemd/system/greetd.service.d/**"
       - ".github/workflows/awesome-wm-tests.yml"
   pull_request:
     branches: ["**"]
@@ -82,6 +87,11 @@ on:
       - ".config/scripts/bootstrap/04-hardware.sh"
       - ".config/scripts/bootstrap/05-services.sh"
       - ".config/scripts/bootstrap/06-desktop.sh"
+      - ".config/scripts/setup-login-keymaps.sh"
+      - ".config/scripts/bootstrap/login-keymap.py"
+      - ".config/scripts/bootstrap/tests/test_login_keymap.py"
+      - ".config/misc/etc/tuigreet/config.toml"
+      - ".config/misc/etc/systemd/system/greetd.service.d/**"
       - ".github/workflows/awesome-wm-tests.yml"
   workflow_dispatch:
 
@@ -963,7 +973,7 @@ jobs:
       - name: Install test dependencies
         run: |
           pacman -Syu --noconfirm
-          pacman -S --noconfirm lua luajit lua51-lgi python python-pillow ffmpeg zsh glib2 diffutils findutils rofi xorg-server-xvfb xorg-xwininfo xorg-xinit ttf-hack-nerd
+          pacman -S --noconfirm lua luajit lua51-lgi python python-pillow ffmpeg zsh glib2 diffutils findutils kbd rofi xorg-server-xvfb xorg-xwininfo xorg-xinit ttf-hack-nerd
 
       - name: Select machine configuration
         env:
@@ -1043,6 +1053,7 @@ jobs:
           HOME="$GITHUB_WORKSPACE" bash .config/awesome/tests/test_package_manifests.sh
           python -B .config/scripts/bootstrap/tests/test_packages.py
           python -B .config/scripts/bootstrap/tests/test_desktop_session.py
+          python -B .config/scripts/bootstrap/tests/test_login_keymap.py
           python -B .config/awesome/tests/test_topgrade.py
           python -B .config/awesome/tests/test_chromium_theme.py
           HOME="$GITHUB_WORKSPACE" luajit .config/awesome/tests/test_text_sizing.lua
