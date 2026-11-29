@@ -275,6 +275,7 @@ end
 -- Define LSP servers to be setup
 ---@return table
 function M.servers_opts()
+    local python_line_length = 79
     return {
         servers = {
             bashls = {},
@@ -326,13 +327,14 @@ function M.servers_opts()
                             pylsp_mypy = { enabled = true },
                             ruff = {
                                 enabled = true,
+                                lineLength = python_line_length,
                                 extendSelect = { "D", "E", "F", "I" },
                                 format = { "I" },
                                 pydocstyle = { convention = "google" }
                             },
                             black = {
                                 enabled = true,
-                                line_length = 80
+                                line_length = python_line_length
                             },
                             pycodestyle = { enabled = false }, -- disable to avoid conflicts
                             autopep8 = { enabled = false },
@@ -340,7 +342,7 @@ function M.servers_opts()
                         },
                         signatures = {
                             formatter = "black",
-                            line_length = 80
+                            line_length = python_line_length
                         }
                     }
                 }

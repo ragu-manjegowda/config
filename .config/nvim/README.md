@@ -40,8 +40,9 @@ It never runs Bazel. Build the target first, then use `:lsp restart pylsp` to
 pick up new outputs or a newly created environment. Missing packages and
 missing type stubs are still reported.
 
-In a Python buffer, `<leader>lf` formats and sorts imports using
-`python-lsp-ruff`'s import rule (`I`); it does not remove unused imports.
+In a Python buffer, `<leader>lf` targets 79 columns by default; project
+formatter settings take precedence. Ruff's import rule (`I`) also sorts
+imports on format without removing unused ones.
 
 ## Ruby LSP
 
