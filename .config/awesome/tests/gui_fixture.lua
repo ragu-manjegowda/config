@@ -1,5 +1,6 @@
 local config_dir = assert(os.getenv('GUI_CONFIG')) .. '/'
-package.path = config_dir .. '?.lua;' .. config_dir .. '?/init.lua;' .. package.path
+package.path = config_dir ..
+'?.lua;' .. config_dir .. '?/init.lua;' .. package.path
 local gears = require('gears')
 local awful = require('awful')
 local beautiful = require('beautiful')
@@ -10,7 +11,8 @@ local profile = os.getenv('GUI_PROFILE') or 'config.lua'
 local config = dofile(config_dir .. 'configuration/' .. profile)
 config.display.dpi = tonumber(assert(os.getenv('GUI_DPI')))
 package.loaded['configuration.config'] = config
-config.widget.stocks.symbols = { 'GUI_FIRST', 'GUI_SECOND', 'GUI_THIRD', 'GUI_FOURTH', 'GUI_LAST' }
+config.widget.stocks.symbols = { 'GUI_FIRST', 'GUI_SECOND', 'GUI_THIRD',
+    'GUI_FOURTH', 'GUI_LAST' }
 config.widget.email.address = 'fixture@example.invalid'
 config.widget.email.app_password = ''
 config.widget.weather.key = 'gui-fixture-key'
@@ -26,14 +28,17 @@ local fixture = {
     events = {}
 }
 _G.gui_test = fixture
-awesome.connect_signal('debug::error', function(error) fixture.errors[#fixture.errors + 1] = tostring(error) end)
-local readable, executable = filesystem.file_readable, filesystem.file_executable
+awesome.connect_signal('debug::error',
+    function(error) fixture.errors[#fixture.errors + 1] = tostring(error) end)
+local readable, executable = filesystem.file_readable,
+    filesystem.file_executable
 filesystem.file_readable = function(filename)
     if filename:match('^/sys/') then return fixture.scenario == 'success' end
     return readable(filename)
 end
 filesystem.file_executable = function(filename)
-    if filename == '/usr/bin/powerprofilesctl' then return fixture.scenario == 'success' end
+    if filename == '/usr/bin/powerprofilesctl' then return fixture.scenario ==
+        'success' end
     return executable(filename)
 end
 
@@ -45,12 +50,14 @@ local function request(command, callback)
     local failing = fixture.scenario == 'offline'
     if text:find('audio%-control') then
         local action = text:match('%-%-action ([^ ]+)')
-        if not failing and action == 'set' then fixture.volume = tonumber(text:match('%-%-value ([^ ]+)')) end
+        if not failing and action == 'set' then fixture.volume = tonumber(text
+            :match('%-%-value ([^ ]+)')) end
         stdout = json.stringify({
             available = not failing,
             volume = fixture.volume,
             muted = false,
-            description = failing and 'Fixture device unavailable' or 'Fixture speaker',
+            description = failing and 'Fixture device unavailable' or
+            'Fixture speaker',
             percent = fixture.volume
         })
     elseif text:find('display%-control') then
@@ -62,7 +69,8 @@ local function request(command, callback)
             stdout = tostring(fixture.brightness)
         end
     elseif text:find('api.open%-meteo.com') then
-        stdout = (failing or fixture.scenario == 'fallback') and 'error' or json.stringify({
+        stdout = (failing or fixture.scenario == 'fallback') and 'error' or
+        json.stringify({
             current = {
                 temperature_2m = 24, weather_code = 0, is_day = 1 },
             daily = {
@@ -79,21 +87,28 @@ local function request(command, callback)
     elseif text:find('wttr.in', 1, true) or text:find('api.openweathermap.org', 1, true) then
         stdout, code = 'error', 1
     elseif text:find('stocks_fetcher.sh', 1, true) then
-        stdout = json.stringify(failing and { error = 'Fixture service unavailable' } or {
+        stdout = json.stringify(failing and
+        { error = 'Fixture service unavailable' } or {
             symbol = arguments[#arguments]:match('([^ ]+)$'), price = 123.45, change = 1.25, change_percent = 1.02 })
     elseif text:find('widget/email/mails.txt', 1, true) then
         if failing then
             stdout = 'Temporary failure in name resolution'
+        elseif fixture.scenario == 'empty_inbox' then
+            stdout = 'Unread Count: 0\n'
         else
             stdout = 'Unread Count: 8\n'
             for index = 1, 8 do
-                stdout = stdout .. 'From: Fixture ' .. index .. ' <fixture@example.invalid>\nSubject: ' ..
-                    'Long GUI subject & Unicode café ' .. index .. ' ' .. string.rep('content ', 10) ..
+                stdout = stdout ..
+                    'From: Fixture ' ..
+                    index .. ' <fixture@example.invalid>\nSubject: ' ..
+                    'Long GUI subject & Unicode café ' ..
+                    index .. ' ' .. string.rep('content ', 10) ..
                     '\nLocal Date: 2026-01-01 12:00\n'
             end
         end
     elseif text:find('outlook%-calendar') then
-        stdout = json.stringify(failing and { ok = false, error = 'Fixture calendar offline' } or
+        stdout = json.stringify(failing and
+            { ok = false, error = 'Fixture calendar offline' } or
             { ok = true, events = {} })
     elseif text:find('picom.conf', 1, true) then
         stdout = text:find('strength', 1, true) and '5' or 'methodnone'
@@ -126,11 +141,12 @@ local function request(command, callback)
         fixture.errors[#fixture.errors + 1] = stderr
     end
     if callback then
-        gears.timer.start_new(fixture.scenario == 'slow' and 0.35 or 0.01, function()
-            callback(stdout, stderr, 'exit', code)
-            fixture.completed = (fixture.completed or 0) + 1
-            return false
-        end)
+        gears.timer.start_new(fixture.scenario == 'slow' and 0.35 or 0.01,
+            function()
+                callback(stdout, stderr, 'exit', code)
+                fixture.completed = (fixture.completed or 0) + 1
+                return false
+            end)
     end
     return 999999
 end
@@ -144,10 +160,12 @@ awful.spawn.with_line_callback = function(command)
 end
 getmetatable(awful.spawn).__call = function(_, command) return request(command) end
 beautiful.xresources.set_dpi(config.display.dpi)
-for display in screen do beautiful.xresources.set_dpi(config.display.dpi, display) end
+for display in screen do beautiful.xresources.set_dpi(config.display.dpi,
+        display) end
 if os.getenv('GUI_INITIAL_SCHEME') then
     assert(os.getenv('GSETTINGS_BACKEND') == 'memory')
-    fixture.settings = require('lgi').Gio.Settings.new('org.gnome.desktop.interface')
+    fixture.settings = require('lgi').Gio.Settings.new(
+    'org.gnome.desktop.interface')
     fixture.settings:set_string('color-scheme', os.getenv('GUI_INITIAL_SCHEME'))
 end
 require('theme').start()
@@ -197,10 +215,12 @@ local function panel_snapshot(panel)
     for _, name in ipairs({ 'volume', 'brightness' }) do
         local identifier = name .. '_slider'
         for _, widget in ipairs(require('widget.' .. name .. '-slider'):get_all_children()) do
-            if widget.get_value and widget.set_value then identities[widget] = identifier end
+            if widget.get_value and widget.set_value then identities[widget] =
+                identifier end
         end
     end
-    for identifier, widget in pairs(fixture.targets) do identities[widget] = identifier end
+    for identifier, widget in pairs(fixture.targets) do identities[widget] =
+        identifier end
     local function visit(node)
         local widget = node:get_widget()
         local width, height = node:get_size()
@@ -220,7 +240,8 @@ local function panel_snapshot(panel)
         if item.id or item.text then result.widgets[#result.widgets + 1] = item end
         for _, child in ipairs(node:get_children()) do visit(child) end
     end
-    if panel._drawable._widget_hierarchy then visit(panel._drawable._widget_hierarchy) end
+    if panel._drawable._widget_hierarchy then visit(panel._drawable
+        ._widget_hierarchy) end
     return result
 end
 
@@ -229,7 +250,8 @@ function fixture.dump()
     local sections = {}
     for _, name in ipairs({ 'email', 'stocks', 'calendar-events', 'weather' }) do
         local widget = require('widget.' .. name)
-        sections[name] = widget.get_viewport_height and widget:get_viewport_height() or -1
+        sections[name] = widget.get_viewport_height and
+        widget:get_viewport_height() or -1
     end
     local output = assert(io.open(assert(os.getenv('GUI_STATE')), 'w'))
     output:write(json.stringify({

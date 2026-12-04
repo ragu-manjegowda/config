@@ -7,7 +7,8 @@ local beautiful = require('beautiful')
 
 local dpi = beautiful.xresources.apply_dpi
 
-local builder = require('widget.notif-center.build-notifbox.notifbox-ui-elements')
+local builder = require(
+'widget.notif-center.build-notifbox.notifbox-ui-elements')
 local lifecycle = require('library.notification-lifecycle')
 
 local age_entries = setmetatable({}, { __mode = 'k' })
@@ -56,7 +57,8 @@ local function register_age(notifbox, widget, created_at)
     end
 end
 
-local notifbox_box = function(notif, icon, title, message, app, _, notifbox_core, created_at)
+local notifbox_box = function(notif, icon, title, message, app, _, notifbox_core,
+                              created_at)
     created_at = tonumber(created_at) or os.time()
 
     local notifbox_timepop = wibox.widget {
@@ -142,10 +144,10 @@ local notifbox_box = function(notif, icon, title, message, app, _, notifbox_core
     }
     register_age(notifbox, notifbox_timepop, created_at)
     notifbox:connect_signal('widget::dismiss', function()
-        if notif then
+        if notif and not lifecycle.is_closed(notif) then
             notif:destroy(naughty.notification_closed_reason.expired)
-            notif = nil
         end
+        notif = nil
     end)
     notifbox:connect_signal('widget::removed', function()
         age_entries[notifbox] = nil
@@ -153,10 +155,6 @@ local notifbox_box = function(notif, icon, title, message, app, _, notifbox_core
             age_timer:stop()
         end
     end)
-
-    local notifbox_delete = function()
-        notifbox_core.remove_card(notifbox, false)
-    end
 
     -- Track if mouse is hovering over dismiss button
     local dismiss_hovered = false
@@ -182,36 +180,27 @@ local notifbox_box = function(notif, icon, title, message, app, _, notifbox_core
         )
     )
 
-    -- Invoke the notification's default action via D-Bus
-    -- This tells the app to open the relevant content (tab, conversation, etc.)
-    local invoke_default_action = function()
+    local focus_client = function()
+        local clients = notif and notif.clients or {}
+        local target = #clients == 1 and clients[1] or nil
         if lifecycle.invoke_default(
                 notif,
                 naughty.notification_closed_reason.dismissed_by_user
             ) then
             notif = nil
-            return true
-        end
-        return false
-    end
-
-    -- Focus client by various methods
-    local focus_client = function()
-        -- First, try to invoke the default D-Bus action
-        if invoke_default_action() then
+            if target and target.valid then target:jump_to() end
             return true
         end
 
-        -- Fallback: just destroy the notification if it exists
-        if notif then
-            notif:destroy(naughty.notification_closed_reason.dismissed_by_user)
-            notif = nil
+        if target and target.valid then
+            target:jump_to()
+            return true
         end
 
         -- Fallback: try to find and focus the client by app name
         if app and app ~= '' then
             for _, c in ipairs(client.get()) do
-                if c.class and c.class:lower():find(app:lower()) then
+                if c.class and c.class:lower():find(app:lower(), 1, true) then
                     c:jump_to()
                     return true
                 end
@@ -234,16 +223,18 @@ local notifbox_box = function(notif, icon, title, message, app, _, notifbox_core
                         return
                     end
 
-                    -- Try to focus the associated client
-                    focus_client()
-
-                    -- Close info center if open
                     local focused = awful.screen.focused()
+                    if not focus_client() then
+                        if lifecycle.is_closed(notif) then
+                            notifbox_core.remove_card(notifbox, false)
+                        end
+                        return
+                    end
+
+                    notifbox_core.remove_card(notifbox, true)
                     if focused and focused.valid and focused.info_center and focused.info_center.visible then
                         focused.info_center:toggle()
                     end
-
-                    notifbox_delete()
                 end
             ),
             awful.button(

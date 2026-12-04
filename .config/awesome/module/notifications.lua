@@ -88,6 +88,7 @@ local notification_store = retention.new(function(evicted)
 end)
 
 local function track_notification(n)
+    if lifecycle.is_closed(n) then return nil end
     if lifecycle.is_ignored(n) then
         n:destroy(naughty.notification_closed_reason.expired)
         return nil
@@ -97,17 +98,19 @@ end
 
 local function add_entry_to_view(entry, view)
     if not entry.cards[view] then
-        notification_store:set_card(
-            entry.notification,
-            view,
-            view.add_notification(entry.notification, entry.created_at)
-        )
+        local card = view.add_notification(entry.notification, entry.created_at)
+        if notification_store:get(entry.notification) == entry and
+            not lifecycle.is_closed(entry.notification) then
+            notification_store:set_card(entry.notification, view, card)
+        else
+            view.remove_card(card, false)
+        end
     end
 end
 
 local function add_to_notification_center(n)
-    local entry = notification_store:get(n) or track_notification(n)
-    if not entry then
+    local entry = notification_store:get(n)
+    if not entry or lifecycle.is_closed(n) then
         return
     end
     for view in notif_manager.each_view() do
@@ -213,6 +216,8 @@ naughty.config.defaults.ontop = true
 naughty.config.defaults.icon_size = dpi(32)
 -- timeout = 0 to prevent auto-destroy, we manage lifecycle via animation
 naughty.config.defaults.timeout = 0
+naughty.connect_signal('property::timeout', lifecycle.retain_default_action)
+naughty.connect_signal('property::run', lifecycle.retain_default_action)
 naughty.config.defaults.title = 'System Notification'
 naughty.config.defaults.margin = dpi(16)
 naughty.config.defaults.border_width = 0
@@ -226,7 +231,8 @@ naughty.config.padding = dpi(8)
 naughty.config.spacing = dpi(8)
 bindings.bind(naughty.config, {
     icon_dirs = function(_, theme)
-        return { '/usr/share/icons/' .. theme.icon_theme .. '/', '/usr/share/icons/hicolor/', '/usr/share/pixmaps/' }
+        return { '/usr/share/icons/' .. theme.icon_theme .. '/',
+            '/usr/share/icons/hicolor/', '/usr/share/pixmaps/' }
     end
 })
 

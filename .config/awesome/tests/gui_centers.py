@@ -11,7 +11,9 @@ import unittest
 from pathlib import Path
 
 CONFIG = Path(__file__).resolve().parents[1]
-ARTIFACTS = Path(os.environ.get("GUI_ARTIFACTS", "test-logs/awesome-gui")).resolve()
+ARTIFACTS = Path(
+    os.environ.get("GUI_ARTIFACTS", "test-logs/awesome-gui")
+).resolve()
 
 
 def stop(process):
@@ -76,7 +78,9 @@ class CenterGuiFixture(unittest.TestCase):
         )
         self.state_file = self.root / "state.json"
         width, height, dpi = (
-            os.environ.get("GUI_SCREEN", "1920x1080@96").replace("@", "x").split("x")
+            os.environ.get("GUI_SCREEN", "1920x1080@96")
+            .replace("@", "x")
+            .split("x")
         )
         self.environment.update(
             GUI_CONFIG=str(settings),
@@ -86,10 +90,16 @@ class CenterGuiFixture(unittest.TestCase):
         )
         if self._testMethodName.startswith("test_live_theme"):
             self.environment["GUI_INITIAL_SCHEME"] = "prefer-light"
-        if self._testMethodName == "test_live_theme_notifications":
+        if self._testMethodName in (
+            "test_live_theme_notifications",
+            "test_retained_notification_click",
+        ):
             self.environment["GUI_NOTIFICATIONS"] = "1"
+        if self._testMethodName == "test_live_theme_notifications":
             for theme in ("Solarized-FLAT-Blue", "Solarized-Dark-Green-Numix"):
-                directory = Path(self.environment["XDG_DATA_HOME"]) / "icons" / theme
+                directory = (
+                    Path(self.environment["XDG_DATA_HOME"]) / "icons" / theme
+                )
                 apps = directory / "32x32/apps"
                 apps.mkdir(parents=True)
                 (directory / "index.theme").write_text(
@@ -97,9 +107,17 @@ class CenterGuiFixture(unittest.TestCase):
                     "[32x32/apps]\nSize=32\nType=Fixed\nContext=Applications\n"
                 )
                 for name in ("gui-notify", "gui-action"):
-                    shutil.copyfile(settings / "theme/icons/close.svg", apps / f"{name}.svg")
-        if self._testMethodName == "test_offline_missing_hardware_and_recovery":
+                    shutil.copyfile(
+                        settings / "theme/icons/close.svg",
+                        apps / f"{name}.svg",
+                    )
+        if (
+            self._testMethodName
+            == "test_offline_missing_hardware_and_recovery"
+        ):
             self.environment["GUI_SCENARIO"] = "offline"
+        elif self._testMethodName == "test_retained_notification_click":
+            self.environment["GUI_SCENARIO"] = "empty_inbox"
         read_fd, write_fd = os.pipe()
         try:
             server = subprocess.Popen(
@@ -123,7 +141,9 @@ class CenterGuiFixture(unittest.TestCase):
             self.assertTrue(
                 select.select([read_fd], [], [], 10)[0], "Xvfb failed to start"
             )
-            self.environment["DISPLAY"] = ":" + os.read(read_fd, 100).decode().strip()
+            self.environment["DISPLAY"] = (
+                ":" + os.read(read_fd, 100).decode().strip()
+            )
         finally:
             os.close(read_fd)
             os.close(write_fd)
@@ -140,7 +160,9 @@ class CenterGuiFixture(unittest.TestCase):
             select.select([bus.stdout], [], [], 10)[0],
             "Session D-Bus failed to start",
         )
-        self.environment["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
+        self.environment["DBUS_SESSION_BUS_ADDRESS"] = (
+            bus.stdout.readline().strip()
+        )
         log = (self.artifacts / "awesome.log").open("w")
         self.addCleanup(log.close)
         self.process = subprocess.Popen(
@@ -150,8 +172,12 @@ class CenterGuiFixture(unittest.TestCase):
             stderr=log,
         )
         self.addCleanup(stop, self.process)
-        self.wait(lambda: self.state_file.exists(), "Awesome center initialization")
-        self.wait(lambda: self.state()["ready"], "Awesome startup and key grabs")
+        self.wait(
+            lambda: self.state_file.exists(), "Awesome center initialization"
+        )
+        self.wait(
+            lambda: self.state()["ready"], "Awesome startup and key grabs"
+        )
         self.assertIsNone(
             self.process.poll(), (self.artifacts / "awesome.log").read_text()
         )
@@ -185,6 +211,7 @@ class CenterGuiFixture(unittest.TestCase):
             timeout=10,
         )
         self.assertNotIn("Error", result.stdout + result.stderr)
+        return result.stdout.strip()
 
     def state(self):
         self.lua("gui_test.dump()")
@@ -228,8 +255,12 @@ class CenterGuiFixture(unittest.TestCase):
         self.assertTrue(panel["visible"])
         self.assertGreaterEqual(panel["x"], area["x"])
         self.assertGreaterEqual(panel["y"], area["y"])
-        self.assertLessEqual(panel["x"] + panel["width"], area["x"] + area["width"])
-        self.assertLessEqual(panel["y"] + panel["height"], area["y"] + area["height"])
+        self.assertLessEqual(
+            panel["x"] + panel["width"], area["x"] + area["width"]
+        )
+        self.assertLessEqual(
+            panel["y"] + panel["height"], area["y"] + area["height"]
+        )
         expected = min(
             max(state["screen"]["width"] / 6, 480 * state["dpi"] / 96),
             area["width"] - 4 * state["gap"],
@@ -290,10 +321,123 @@ class CenterGuiTests(CenterGuiFixture):
         """)
 
     def test_live_theme_notifications(self):
-        self.lua("gui_test.check_notifications = require('tests.gui_notification_theme')")
+        self.lua(
+            "gui_test.check_notifications = require('tests.gui_notification_theme')"
+        )
         for mode in ("prefer-light", "prefer-dark", "prefer-light"):
-            self.lua(f"assert(gui_test.settings:set_string('color-scheme', '{mode}'))")
+            self.lua(
+                f"assert(gui_test.settings:set_string('color-scheme', '{mode}'))"
+            )
             self.lua("gui_test.check_notifications()")
+
+    def test_retained_notification_click(self):
+        from gi.repository import Gio, GLib
+
+        service = "org.freedesktop.Notifications"
+        path = "/org/freedesktop/Notifications"
+        bus = Gio.DBusConnection.new_for_address_sync(
+            self.environment["DBUS_SESSION_BUS_ADDRESS"],
+            Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT
+            | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION,
+            None,
+            None,
+        )
+        self.addCleanup(bus.close_sync, None)
+        events = []
+
+        def receive(_bus, _sender, _path, _interface, member, params):
+            events.append((member, params.unpack()))
+
+        subscription = bus.signal_subscribe(
+            service,
+            service,
+            None,
+            path,
+            None,
+            Gio.DBusSignalFlags.NONE,
+            receive,
+        )
+        self.addCleanup(bus.signal_unsubscribe, subscription)
+        self.xdo("mousemove", 750, 700)
+        (note_id,) = bus.call_sync(
+            service,
+            path,
+            service,
+            "Notify",
+            GLib.Variant(
+                "(susssasa{sv}i)",
+                (
+                    "Fixture browser",
+                    0,
+                    str(CONFIG / "theme/icons/awesome.svg"),
+                    "Fixture thread",
+                    "Reply",
+                    ["default", "Open"],
+                    {},
+                    600,
+                ),
+            ),
+            None,
+            Gio.DBusCallFlags.NONE,
+            10000,
+            None,
+        ).unpack()
+
+        def received():
+            context = GLib.MainContext.default()
+            while context.pending():
+                context.iteration(False)
+            return [event for event in events if event[1][0] == note_id]
+
+        for_card = """
+            for _, widget in ipairs(screen.primary.notifbox_layout:get_all_children()) do
+                if widget.get_text and widget.text == 'Fixture thread' then return true end
+            end
+            return false
+        """
+        self.wait(
+            lambda: received() or "boolean true" in self.lua(for_card),
+            "popup moving into Info Center",
+        )
+        self.assertEqual(
+            received(), [], "sender was notified before the card was clicked"
+        )
+        self.open("info")
+        card = self.wait(
+            lambda: next(
+                (
+                    item
+                    for item in self.state()["info"]["widgets"]
+                    if item.get("text") == "Fixture thread"
+                    and item["height"] > 0
+                ),
+                None,
+            ),
+            "notification card visible",
+        )
+        self.xdo(
+            "mousemove",
+            int(card["x"] + 5),
+            int(card["y"] + card["height"] / 2),
+            "click",
+            "1",
+        )
+        self.wait(
+            lambda: any(
+                name == "NotificationClosed" for name, _ in received()
+            ),
+            "notification closing",
+        )
+        self.assertEqual(
+            received(),
+            [
+                ("ActionInvoked", (note_id, "default")),
+                ("NotificationClosed", (note_id, 2)),
+            ],
+        )
+        self.wait(
+            lambda: not self.state()["info"]["visible"], "Info Center closing"
+        )
 
     def test_email_popup_fits_unread_icon(self):
         self.lua("""
@@ -397,7 +541,9 @@ class CenterGuiTests(CenterGuiFixture):
             ("prefer-dark", "#eee8d5", "#002b3666"),
             ("prefer-light", "#073642", "#fdf6e366"),
         ):
-            self.lua(f"assert(gui_test.settings:set_string('color-scheme', '{mode}'))")
+            self.lua(
+                f"assert(gui_test.settings:set_string('color-scheme', '{mode}'))"
+            )
             self.lua(f"gui_test.check_theme('{ink}', '{background}')")
 
     def test_centers_fit_and_real_keymaps_are_exclusive(self):
@@ -432,7 +578,11 @@ class CenterGuiTests(CenterGuiFixture):
                 title + " header",
             )
             self.assert_widget_inside(self.state(), "info", header)
-        for identifier in ("volume_slider", "brightness_slider", "mode_switch"):
+        for identifier in (
+            "volume_slider",
+            "brightness_slider",
+            "mode_switch",
+        ):
             if not self.state()["control"]["visible"]:
                 self.open("control")
             self.assert_widget_inside(
@@ -581,13 +731,14 @@ class CenterGuiTests(CenterGuiFixture):
                     None,
                 )
 
-            self.wait(last_visible, marker + " reachable by mouse-wheel scrolling")
+            self.wait(
+                last_visible, marker + " reachable by mouse-wheel scrolling"
+            )
         self.capture("last-list-items")
 
     def test_profile_avatar_crop_and_square_slot(self):
         self.open("control")
-        self.lua(
-            """
+        self.lua("""
             local cairo = require('lgi').cairo
             local profile = require('library.profile-image')
             local panel = require('awful').screen.focused().control_center
@@ -634,8 +785,7 @@ class CenterGuiTests(CenterGuiFixture):
                 assert(avatar:get_source_width() == avatar:get_source_height())
             end
             avatar:set_image(original)
-            """
-        )
+            """)
         self.assert_bounds(self.state(), "control")
 
     def test_weather_fallback_and_close_during_refresh(self):
