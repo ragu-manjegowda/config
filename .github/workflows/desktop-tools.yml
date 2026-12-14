@@ -1,0 +1,53 @@
+name: Desktop tools
+
+on:
+  push:
+    paths: &inputs
+      - ".github/workflows/desktop-tools.yml"
+      - ".local/bin/cx"
+      - ".local/bin/oc"
+      - ".config/codex/tools.py"
+      - ".config/codex/tests/**"
+      - ".config/codex/themes/**"
+      - ".config/opencode/themes/**"
+      - ".config/darkman/*-mode.d/set-codex-theme.sh"
+      - ".config/firefox/export-firefox-extensions.py"
+      - ".config/firefox/extensions.txt"
+      - ".config/firefox/tests/**"
+      - ".config/scripts/firefox-install-extensions.sh"
+  pull_request:
+    paths: *inputs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [launchers, firefox]
+    steps:
+      - name: Install Arch dependencies
+        run: |
+          packages=(git python)
+          if [[ "${{ matrix.suite }}" == launchers ]]; then
+            packages+=(python-websockets procps-ng)
+          fi
+          pacman -Syu --needed --noconfirm "${packages[@]}"
+      - uses: actions/checkout@v5
+      - name: Exercise launchers with mock clients
+        if: matrix.suite == 'launchers'
+        run: python -B .config/codex/tests/test_cx.py
+      - name: Export and validate the extension manifest offline
+        if: matrix.suite == 'firefox'
+        run: |
+          bash -n .config/scripts/firefox-install-extensions.sh
+          python -B .config/firefox/tests/test_export.py

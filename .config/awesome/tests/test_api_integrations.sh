@@ -113,7 +113,7 @@ TOKEN_FILE="$NEOMUTT_DIR/credentials/token_outlook_graph"
 
 is_git_crypt_locked() {
     local file="$1"
-    [ -f "$file" ] && head -c9 "$file" 2>/dev/null | LC_ALL=C tr -d '\0' | grep -q "GITCRYPT"
+    [[ -f "$file" ]] && cmp -s -n 10 "$file" <(printf '\0GITCRYPT\0')
 }
 
 echo -n "Testing outlook-calendar utility... "

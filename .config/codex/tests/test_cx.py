@@ -21,11 +21,13 @@ from unittest.mock import MagicMock, patch
 CONFIG = Path(__file__).resolve().parents[1]
 HOME = CONFIG.parents[1]
 LAUNCHER = HOME / ".local/bin/cx"
-SPEC = importlib.util.spec_from_file_location("codex_tools", CONFIG / "tools.py")
+SPEC = importlib.util.spec_from_file_location(
+    "codex_tools", CONFIG / "tools.py"
+)
 TOOLS = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(TOOLS)
 
-MOCK = r'''#!/usr/bin/python3
+MOCK = r"""#!/usr/bin/python3
 import json, os, subprocess, sys, time
 from pathlib import Path
 name = Path(sys.argv[0]).name
@@ -65,7 +67,7 @@ else:
         Path(str(gate) + '.ready').touch()
         while not gate.exists(): time.sleep(0.01)
     sys.exit(int(os.environ.get('TEST_EXIT', '0')))
-'''
+"""
 
 
 class LauncherTests(unittest.TestCase):
@@ -91,51 +93,126 @@ class LauncherTests(unittest.TestCase):
             path.chmod(0o755)
         self.repo = self.home / "project with spaces"
         self.repo.mkdir()
-        self.env = dict(os.environ, HOME=str(self.home), CODEX_HOME=str(self.codex_home),
-                        XDG_CONFIG_HOME=str(self.home / ".config"),
-                        XDG_CACHE_HOME=str(self.home / ".cache"),
-                        XDG_DATA_HOME=str(self.home / ".local/share"),
-                        XDG_STATE_HOME=str(self.home / ".local/state"),
-                        CX_PYTHON=sys.executable, CX_SANDBOX_DOCKER="0",
-                        PATH=f"{self.bin}:{os.environ['PATH']}",
-                        TEST_CODEX=str(self.root / "codex.jsonl"), TEST_FZF=str(self.root / "fzf.json"),
-                        TEST_FIREJAIL=str(self.root / "firejail.json"))
-        for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_COUNT"):
+        self.env = dict(
+            os.environ,
+            HOME=str(self.home),
+            CODEX_HOME=str(self.codex_home),
+            XDG_CONFIG_HOME=str(self.home / ".config"),
+            XDG_CACHE_HOME=str(self.home / ".cache"),
+            XDG_DATA_HOME=str(self.home / ".local/share"),
+            XDG_STATE_HOME=str(self.home / ".local/state"),
+            CX_PYTHON=sys.executable,
+            CX_SANDBOX_DOCKER="0",
+            PATH=f"{self.bin}:{os.environ['PATH']}",
+            TEST_CODEX=str(self.root / "codex.jsonl"),
+            TEST_FZF=str(self.root / "fzf.json"),
+            TEST_FIREJAIL=str(self.root / "firejail.json"),
+        )
+        for key in (
+            "GIT_DIR",
+            "GIT_WORK_TREE",
+            "GIT_CONFIG",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_COUNT",
+        ):
             self.env.pop(key, None)
-        subprocess.run(["/usr/bin/git", "init", "-q", str(self.repo)], env=self.env, check=True)
+        subprocess.run(
+            ["/usr/bin/git", "init", "-q", str(self.repo)],
+            env=self.env,
+            check=True,
+        )
 
     def run_cx(self, *arguments, cwd=None, extra=None):
-        return subprocess.run([str(LAUNCHER), *arguments], cwd=cwd or self.repo,
-                              env=self.env | (extra or {}), check=False,
-                              capture_output=True, text=True, timeout=10)
+        return subprocess.run(
+            [str(LAUNCHER), *arguments],
+            cwd=cwd or self.repo,
+            env=self.env | (extra or {}),
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
 
     def calls(self):
         path = self.root / "codex.jsonl"
-        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+        return (
+            [json.loads(line) for line in path.read_text().splitlines()]
+            if path.exists()
+            else []
+        )
 
     def seed_sessions(self):
         identifier = str(uuid.uuid4())
         with sqlite3.connect(self.codex_home / "state_5.sqlite") as database:
-            database.execute("CREATE TABLE threads(id TEXT,cwd TEXT,updated_at INTEGER,recency_at_ms INTEGER,name TEXT,title TEXT,preview TEXT,source TEXT,archived INTEGER)")
-            database.execute("INSERT INTO threads VALUES(?,?,?,?,?,?,?,?,?)",
-                             (identifier, str(self.repo), 1, 2000000000000, "Named session", "Old title", "preview", "cli", 0))
-            database.execute("INSERT INTO threads VALUES(?,?,?,?,?,?,?,?,?)",
-                             (str(uuid.uuid4()), str(self.repo), 1, 3000000000000, "Archived", "", "preview", "cli", 1))
-            database.execute("INSERT INTO threads VALUES(?,?,?,?,?,?,?,?,?)",
-                             (str(uuid.uuid4()), str(self.repo), 1, 3000000000000, "Child", "", "preview", "subagent", 0))
+            database.execute(
+                "CREATE TABLE threads(id TEXT,cwd TEXT,updated_at INTEGER,recency_at_ms INTEGER,name TEXT,title TEXT,preview TEXT,source TEXT,archived INTEGER)"
+            )
+            database.execute(
+                "INSERT INTO threads VALUES(?,?,?,?,?,?,?,?,?)",
+                (
+                    identifier,
+                    str(self.repo),
+                    1,
+                    2000000000000,
+                    "Named session",
+                    "Old title",
+                    "preview",
+                    "cli",
+                    0,
+                ),
+            )
+            database.execute(
+                "INSERT INTO threads VALUES(?,?,?,?,?,?,?,?,?)",
+                (
+                    str(uuid.uuid4()),
+                    str(self.repo),
+                    1,
+                    3000000000000,
+                    "Archived",
+                    "",
+                    "preview",
+                    "cli",
+                    1,
+                ),
+            )
+            database.execute(
+                "INSERT INTO threads VALUES(?,?,?,?,?,?,?,?,?)",
+                (
+                    str(uuid.uuid4()),
+                    str(self.repo),
+                    1,
+                    3000000000000,
+                    "Child",
+                    "",
+                    "preview",
+                    "subagent",
+                    0,
+                ),
+            )
         return identifier
 
     def test_native_options_and_exit_status_are_preserved(self):
-        result = self.run_cx("--search", "-m", "example-model", "prompt with spaces", extra={"TEST_EXIT": "7"})
+        result = self.run_cx(
+            "--search",
+            "-m",
+            "example-model",
+            "prompt with spaces",
+            extra={"TEST_EXIT": "7"},
+        )
         self.assertEqual(result.returncode, 7)
-        self.assertEqual(self.calls()[0]["args"], ["--search", "-m", "example-model", "prompt with spaces"])
+        self.assertEqual(
+            self.calls()[0]["args"],
+            ["--search", "-m", "example-model", "prompt with spaces"],
+        )
         self.assertEqual(self.calls()[0]["home"], str(self.home))
 
     def test_specific_session_resumes_normally(self):
         identifier = str(uuid.uuid4())
         result = self.run_cx("--session", identifier, "follow up")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.calls()[0]["args"], ["resume", identifier, "follow up"])
+        self.assertEqual(
+            self.calls()[0]["args"], ["resume", identifier, "follow up"]
+        )
 
     def test_idle_cleanup_runs_only_after_a_local_interactive_client(self):
         invocation_log = self.root / "idle-check"
@@ -146,8 +223,11 @@ class LauncherTests(unittest.TestCase):
             f"    Path({str(invocation_log)!r}).touch()\n"
         )
         for arguments, should_check in (
-            ((), True), (("resume", "--last"), True), (("--no-daemon",), False),
-            (("--remote=unix://",), False), (("app-server", "daemon", "start"), False),
+            ((), True),
+            (("resume", "--last"), True),
+            (("--no-daemon",), False),
+            (("--remote=unix://",), False),
+            (("app-server", "daemon", "start"), False),
             (("-p", "custom"), True),
         ):
             with self.subTest(arguments=arguments):
@@ -156,9 +236,14 @@ class LauncherTests(unittest.TestCase):
                 master, slave = pty.openpty()
                 try:
                     result = subprocess.run(
-                        [str(LAUNCHER), *arguments], cwd=self.repo,
+                        [str(LAUNCHER), *arguments],
+                        cwd=self.repo,
                         env=self.env | {"TMUX_PANE": "", "TEST_EXIT": "7"},
-                        stdin=slave, stdout=slave, stderr=slave, check=False, timeout=10,
+                        stdin=slave,
+                        stdout=slave,
+                        stderr=slave,
+                        check=False,
+                        timeout=10,
                     )
                 finally:
                     os.close(master)
@@ -184,16 +269,30 @@ class LauncherTests(unittest.TestCase):
             ([True, False], False, False),
             ([True], True, False),
         ):
-            with self.subTest(socket_checks=socket_checks, active_work=active_work), \
-                 patch.object(TOOLS, "codex_home", return_value=self.codex_home), \
-                 patch.object(TOOLS.stat, "S_ISSOCK", return_value=True), \
-                 patch.object(TOOLS, "daemon_socket_is_idle", side_effect=socket_checks), \
-                 patch.object(TOOLS, "daemon_work_is_idle", return_value=not active_work), \
-                 patch("websockets.sync.client.unix_connect"), \
-                 patch.object(TOOLS.subprocess, "run") as run:
+            with (
+                self.subTest(
+                    socket_checks=socket_checks, active_work=active_work
+                ),
+                patch.object(
+                    TOOLS, "codex_home", return_value=self.codex_home
+                ),
+                patch.object(TOOLS.stat, "S_ISSOCK", return_value=True),
+                patch.object(
+                    TOOLS, "daemon_socket_is_idle", side_effect=socket_checks
+                ),
+                patch.object(
+                    TOOLS, "daemon_work_is_idle", return_value=not active_work
+                ),
+                patch("websockets.sync.client.unix_connect"),
+                patch.object(TOOLS.subprocess, "run") as run,
+            ):
                 TOOLS.stop_idle_daemon()
                 if should_stop:
-                    run.assert_called_once_with(["codex", "app-server", "daemon", "stop"], timeout=5, check=True)
+                    run.assert_called_once_with(
+                        ["codex", "app-server", "daemon", "stop"],
+                        timeout=5,
+                        check=True,
+                    )
                 else:
                     run.assert_not_called()
 
@@ -204,15 +303,24 @@ class LauncherTests(unittest.TestCase):
             ("disabled", "idle", [{"id": "queued-work"}], False),
             ("connected", "idle", [], False),
         ):
-            with self.subTest(status=status, thread_status=thread_status, queue=queue):
+            with self.subTest(
+                status=status, thread_status=thread_status, queue=queue
+            ):
                 connection = MagicMock()
                 responses = (
-                    {}, {"status": status}, {"data": ["thread-id"], "nextCursor": None},
-                    {"thread": {"status": {"type": thread_status}}}, {"data": queue},
+                    {},
+                    {"status": status},
+                    {"data": ["thread-id"], "nextCursor": None},
+                    {"thread": {"status": {"type": thread_status}}},
+                    {"data": queue},
                 )
-                connection.recv.side_effect = [json.dumps({"id": index, "result": result})
-                                               for index, result in enumerate(responses, 1)]
-                self.assertEqual(TOOLS.daemon_work_is_idle(connection), expected)
+                connection.recv.side_effect = [
+                    json.dumps({"id": index, "result": result})
+                    for index, result in enumerate(responses, 1)
+                ]
+                self.assertEqual(
+                    TOOLS.daemon_work_is_idle(connection), expected
+                )
 
     def test_metadata_picker_and_cancellation(self):
         identifier = self.seed_sessions()
@@ -232,7 +340,12 @@ class LauncherTests(unittest.TestCase):
         identifier = str(uuid.uuid4())
         confirmation = self.root / "confirm"
         confirmation.touch()
-        args = (str(confirmation), str(LAUNCHER), identifier, "title [with]+chars")
+        args = (
+            str(confirmation),
+            str(LAUNCHER),
+            identifier,
+            "title [with]+chars",
+        )
         first = self.run_cx("--session-ctrl-d-action-for-fzf", *args)
         self.assertEqual(confirmation.read_text(), identifier)
         self.assertNotIn("bg-transform", first.stdout)
@@ -240,19 +353,83 @@ class LauncherTests(unittest.TestCase):
         self.assertIn("bg-transform", second.stdout)
         self.assertEqual(confirmation.read_text(), "")
         self.run_cx("--session-ctrl-d-action-for-fzf", *args)
-        self.run_cx("--session-focus-action-for-fzf", str(confirmation), str(uuid.uuid4()))
+        self.run_cx(
+            "--session-focus-action-for-fzf",
+            str(confirmation),
+            str(uuid.uuid4()),
+        )
         self.assertEqual(confirmation.read_text(), "")
         deletion = self.run_cx("--session-delete-for-fzf", *args)
         self.assertIn("reload[", deletion.stdout)
-        self.assertEqual(self.calls()[0]["args"], ["delete", "--force", identifier])
+        self.assertEqual(
+            self.calls()[0]["args"], ["delete", "--force", identifier]
+        )
 
     def test_sandbox_requires_root_and_rejects_remote(self):
         child = self.repo / "child"
         child.mkdir()
-        for arguments, cwd in ((("--sandbox",), child), (("--sandbox",), self.home),
-                                (("--sandbox", "--remote=ws://example"), self.repo)):
+        for arguments, cwd in (
+            (("--sandbox",), child),
+            (("--sandbox",), self.home),
+            (("--sandbox", "--remote=ws://example"), self.repo),
+        ):
             result = self.run_cx(*arguments, cwd=cwd)
             self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.calls())
+
+    def test_vpn_launchers_forward_arguments_and_exit_status(self):
+        probe = self.bin / "prisma-access"
+        probe.write_text('#!/bin/sh\ntouch "$TEST_PLUGIN_PROBE"\nexit 1\n')
+        probe.chmod(0o755)
+        plugin_probe = self.root / "plugin-update-probed-vpn"
+        for launcher, client, arguments, expected in (
+            (
+                "cx",
+                "codex",
+                ["--vpn", "--session", "fixture"],
+                ["--no-daemon", "resume", "fixture"],
+            ),
+            ("cx", "codex", ["--no-daemon", "--vpn"], ["--no-daemon"]),
+            (
+                "oc",
+                "opencode",
+                ["--vpn", "--session", "fixture"],
+                ["--session", "fixture"],
+            ),
+        ):
+            with self.subTest(launcher=launcher, arguments=arguments):
+                helper = self.home / ".config" / client / "prisma_vpn.py"
+                helper.parent.mkdir(exist_ok=True)
+                helper.write_text(
+                    "import json, os, sys\n"
+                    "from pathlib import Path\n"
+                    "Path(os.environ['TEST_PROXY']).write_text(json.dumps(sys.argv[1:]))\n"
+                    "sys.exit(37)\n"
+                )
+                log = self.root / "proxy.json"
+                log.unlink(missing_ok=True)
+                result = subprocess.run(
+                    [HOME / ".local/bin" / launcher, *arguments],
+                    cwd=self.repo,
+                    env=self.env
+                    | {
+                        "TEST_PROXY": str(log),
+                        "TEST_PLUGIN_PROBE": str(plugin_probe),
+                        "OC_DISABLE_PLUGIN_AUTOUPDATE": "0",
+                    },
+                    capture_output=True,
+                    timeout=10,
+                )
+                self.assertEqual(result.returncode, 37, result.stderr)
+                self.assertEqual(
+                    json.loads(log.read_text()), [client, *expected]
+                )
+                self.assertFalse(plugin_probe.exists())
+
+    def test_vpn_rejects_remote_before_starting_proxy(self):
+        result = self.run_cx("--vpn", "--remote=ws://example.invalid")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--remote cannot be combined", result.stderr)
         self.assertFalse(self.calls())
 
     def test_sandbox_wraps_codex_and_preserves_state(self):
@@ -265,7 +442,9 @@ class LauncherTests(unittest.TestCase):
         self.assertIn(f"--read-only={self.home / '.config/git'}", options)
         call = self.calls()[0]
         self.assertIn("--no-daemon", call["args"])
-        self.assertIn("--dangerously-bypass-approvals-and-sandbox", call["args"])
+        self.assertIn(
+            "--dangerously-bypass-approvals-and-sandbox", call["args"]
+        )
         self.assertEqual(call["codex_home"], str(self.codex_home))
         sandbox_home = self.home / ".local/state/codex/sandbox-home"
         self.assertEqual(call["home"], str(sandbox_home))
@@ -273,7 +452,9 @@ class LauncherTests(unittest.TestCase):
 
     def test_darkman_changes_only_the_managed_theme(self):
         path = self.codex_home / "config.toml"
-        path.write_text('model = "my-model"\n# retain comment\n[tui]\ntheme = "solarized-opencode-dark" # theme comment\n')
+        path.write_text(
+            'model = "my-model"\n# retain comment\n[tui]\ntheme = "solarized-opencode-dark" # theme comment\n'
+        )
         result = self.run_cx(extra={"TEST_THEME": "light"})
         self.assertEqual(result.returncode, 0, result.stderr)
         data = tomllib.loads(path.read_text())
@@ -286,9 +467,12 @@ class LauncherTests(unittest.TestCase):
         def start(name):
             gate = self.root / name
             process = subprocess.Popen(
-                [str(LAUNCHER), "--sandbox"], cwd=self.repo,
-                env=self.env | {"TEST_GATE": str(gate)}, start_new_session=True,
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                [str(LAUNCHER), "--sandbox"],
+                cwd=self.repo,
+                env=self.env | {"TEST_GATE": str(gate)},
+                start_new_session=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
             )
 
             def stop():
@@ -299,8 +483,12 @@ class LauncherTests(unittest.TestCase):
             self.addCleanup(stop)
             deadline = time.monotonic() + 5
             while not Path(str(gate) + ".ready").exists():
-                self.assertIsNone(process.poll(), "sandbox exited before becoming ready")
-                self.assertLess(time.monotonic(), deadline, "sandbox did not become ready")
+                self.assertIsNone(
+                    process.poll(), "sandbox exited before becoming ready"
+                )
+                self.assertLess(
+                    time.monotonic(), deadline, "sandbox did not become ready"
+                )
                 time.sleep(0.01)
             return process, gate
 
@@ -311,7 +499,11 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(first.wait(timeout=5), 0)
         self.assertTrue((sandbox_home / ".local").is_symlink())
         self.assertTrue((sandbox_home / ".config").is_symlink())
-        self.assertTrue((sandbox_home.parent / "sandbox-home-users" / str(second.pid)).exists())
+        self.assertTrue(
+            (
+                sandbox_home.parent / "sandbox-home-users" / str(second.pid)
+            ).exists()
+        )
         second_gate.touch()
         self.assertEqual(second.wait(timeout=5), 0)
         self.assertFalse(list(sandbox_home.iterdir()))
@@ -326,33 +518,91 @@ class LauncherTests(unittest.TestCase):
                 master, slave = pty.openpty()
                 try:
                     result = subprocess.run(
-                        [str(LAUNCHER), *arguments], cwd=self.repo,
-                        env=self.env | {"TEST_THEME": mode, "TMUX_PANE": "%4242",
-                                        "TEST_TMUX": str(log), "TEST_EXIT": "7"},
-                        stdin=slave, stdout=slave, stderr=slave, check=False, timeout=10,
+                        [str(LAUNCHER), *arguments],
+                        cwd=self.repo,
+                        env=self.env
+                        | {
+                            "TEST_THEME": mode,
+                            "TMUX_PANE": "%4242",
+                            "TEST_TMUX": str(log),
+                            "TEST_EXIT": "7",
+                        },
+                        stdin=slave,
+                        stdout=slave,
+                        stderr=slave,
+                        check=False,
+                        timeout=10,
                     )
                 finally:
                     os.close(master)
                     os.close(slave)
                 self.assertEqual(result.returncode, 7)
-                actions = [json.loads(line) for line in log.read_text().splitlines()]
-                self.assertEqual(actions, [
-                    ["show-options", "-pv", "-t", "%4242", "window-style"],
-                    ["show-options", "-pv", "-t", "%4242", "window-active-style"],
-                    ["set-option", "-p", "-t", "%4242", "window-style", palette],
-                    ["set-option", "-p", "-t", "%4242", "window-active-style", palette],
-                    ["set-option", "-p", "-t", "%4242", "window-style", "fg=green,bg=black"],
-                    ["set-option", "-pu", "-t", "%4242", "window-active-style"],
-                ])
+                actions = [
+                    json.loads(line) for line in log.read_text().splitlines()
+                ]
+                self.assertEqual(
+                    actions,
+                    [
+                        ["show-options", "-pv", "-t", "%4242", "window-style"],
+                        [
+                            "show-options",
+                            "-pv",
+                            "-t",
+                            "%4242",
+                            "window-active-style",
+                        ],
+                        [
+                            "set-option",
+                            "-p",
+                            "-t",
+                            "%4242",
+                            "window-style",
+                            palette,
+                        ],
+                        [
+                            "set-option",
+                            "-p",
+                            "-t",
+                            "%4242",
+                            "window-active-style",
+                            palette,
+                        ],
+                        [
+                            "set-option",
+                            "-p",
+                            "-t",
+                            "%4242",
+                            "window-style",
+                            "fg=green,bg=black",
+                        ],
+                        [
+                            "set-option",
+                            "-pu",
+                            "-t",
+                            "%4242",
+                            "window-active-style",
+                        ],
+                    ],
+                )
                 self.assertTrue(self.calls()[-1]["stdin_tty"])
 
     def test_darkman_hooks_and_invalid_toml(self):
         for mode in ("light", "dark"):
             hook = HOME / f".config/darkman/{mode}-mode.d/set-codex-theme.sh"
-            result = subprocess.run([str(hook)], env=self.env, check=False, capture_output=True, text=True)
+            result = subprocess.run(
+                [str(hook)],
+                env=self.env,
+                check=False,
+                capture_output=True,
+                text=True,
+            )
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(tomllib.loads((self.codex_home / "config.toml").read_text())["tui"]["theme"],
-                             f"solarized-opencode-{mode}")
+            self.assertEqual(
+                tomllib.loads((self.codex_home / "config.toml").read_text())[
+                    "tui"
+                ]["theme"],
+                f"solarized-opencode-{mode}",
+            )
         path = self.codex_home / "config.toml"
         broken = '[tui\ntheme="bad"'
         path.write_text(broken)
@@ -364,8 +614,14 @@ class LauncherTests(unittest.TestCase):
 class ThemeTests(unittest.TestCase):
     def test_palettes_follow_opencode_and_use_distinct_custom_names(self):
         for mode in ("dark", "light"):
-            reference = json.loads((HOME / f".config/opencode/themes/solarized-{mode}.json").read_text())
-            with (CONFIG / f"themes/solarized-opencode-{mode}.tmTheme").open('rb') as source:
+            reference = json.loads(
+                (
+                    HOME / f".config/opencode/themes/solarized-{mode}.json"
+                ).read_text()
+            )
+            with (CONFIG / f"themes/solarized-opencode-{mode}.tmTheme").open(
+                "rb"
+            ) as source:
                 theme = plistlib.load(source)
 
             def color(role, reference=reference):
@@ -373,17 +629,38 @@ class ThemeTests(unittest.TestCase):
                 return reference["defs"].get(value, value)
 
             def scope(name, theme=theme):
-                return next(entry["settings"] for entry in theme["settings"]
-                            if name in [part.strip() for part in entry.get("scope", "").split(",")])
+                return next(
+                    entry["settings"]
+                    for entry in theme["settings"]
+                    if name
+                    in [
+                        part.strip()
+                        for part in entry.get("scope", "").split(",")
+                    ]
+                )
 
-            self.assertEqual(theme["settings"][0]["settings"]["foreground"], color("text"))
-            self.assertEqual(theme["settings"][0]["settings"]["background"], color("background"))
-            for token, role in (("keyword", "syntaxKeyword"), ("string", "syntaxString"),
-                                ("constant.numeric", "syntaxNumber"), ("support.type", "syntaxType"),
-                                ("codex.accent", "primary"), ("markup.heading", "markdownHeading")):
+            self.assertEqual(
+                theme["settings"][0]["settings"]["foreground"], color("text")
+            )
+            self.assertEqual(
+                theme["settings"][0]["settings"]["background"],
+                color("background"),
+            )
+            for token, role in (
+                ("keyword", "syntaxKeyword"),
+                ("string", "syntaxString"),
+                ("constant.numeric", "syntaxNumber"),
+                ("support.type", "syntaxType"),
+                ("codex.accent", "primary"),
+                ("markup.heading", "markdownHeading"),
+            ):
                 self.assertEqual(scope(token)["foreground"], color(role))
-            self.assertEqual(scope("markup.inserted")["background"], color("diffAddedBg"))
-            self.assertEqual(scope("markup.deleted")["background"], color("diffRemovedBg"))
+            self.assertEqual(
+                scope("markup.inserted")["background"], color("diffAddedBg")
+            )
+            self.assertEqual(
+                scope("markup.deleted")["background"], color("diffRemovedBg")
+            )
 
 
 if __name__ == "__main__":

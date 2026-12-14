@@ -116,6 +116,21 @@ if grep -Fq 'bluetoothctl power ' "$log"; then
 fi
 [[ "$(<"$bluetooth_state")" == no ]]
 
+cat > "$tmp_dir/upower" <<'EOF'
+#!/usr/bin/env bash
+set -e
+if [[ "$1" == -e ]]; then
+    printf '/line_power_mock\n'
+else
+    printf '  online:  yes\n'
+    seq 1 100000
+    exit "${MOCK_UPOWER_STATUS:-0}"
+fi
+EOF
+chmod +x "$tmp_dir/upower"
+[[ "$(POWER_PROFILE_UPOWER_BIN="$tmp_dir/upower" run_helper '' default)" == performance ]]
+[[ "$(POWER_PROFILE_UPOWER_BIN="$tmp_dir/upower" MOCK_UPOWER_STATUS=1 run_helper '' default)" == balanced ]]
+
 : > "$log"
 [[ "$(run_helper true default)" == balanced ]]
 grep -Fxq 'light -S 60' "$log"

@@ -50,7 +50,7 @@ on_ac_power() {
 
     while IFS= read -r device; do
         if timeout "$timeout_seconds" "$upower_bin" -i "$device" 2>/dev/null |
-            grep -Eq '^[[:space:]]*online:[[:space:]]+yes$'; then
+            grep -E '^[[:space:]]*online:[[:space:]]+yes$' >/dev/null; then
             return 0
         fi
     done < <(timeout "$timeout_seconds" "$upower_bin" -e | grep '/line_power_')

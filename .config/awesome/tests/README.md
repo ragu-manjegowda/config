@@ -134,7 +134,8 @@ DISPLAY=:1 awesome -c ~/.config/awesome/rc.lua
 
 Tests run automatically on GitHub when you push changes to:
 - `.config/awesome/**` - Any AwesomeWM config changes
-- `.config/archiso-backup/**` and `.config/zsh/**` - Package and shell state
+- `.config/archiso-backup/**` - Package manifests
+- The `custom-alias` and `history-tools` Zsh plugins exercised by this workflow
 - Relevant bootstrap, logind, camera, NetworkManager, and Xe configuration
 - `.github/workflows/**` - Workflow changes
 

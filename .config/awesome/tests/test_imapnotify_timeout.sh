@@ -8,11 +8,12 @@ IMAPNOTIFY_CONFIG="$REPO_HOME/.config/imapnotify/imapnotify.yaml"
 IMAPNOTIFY_SERVICE="$REPO_HOME/.config/systemd/user/goimapnotify.service"
 
 is_git_crypt_locked() {
-    head -c9 "$1" 2>/dev/null | LC_ALL=C tr -d '\0' | grep -q 'GITCRYPT'
+    [[ -f "$1" ]] && cmp -s -n 10 "$1" <(printf '\0GITCRYPT\0')
 }
 
+grep -Fxq 'TimeoutStopSec=10' "$IMAPNOTIFY_SERVICE"
 if is_git_crypt_locked "$FETCH_SCRIPT" || is_git_crypt_locked "$NOTIFY_SCRIPT"; then
-    printf '%s\n' 'goimapnotify timeout tests skipped (git-crypt locked)'
+    printf '%s\n' 'goimapnotify unit timeout passed; private helper checks skipped (git-crypt locked)'
     exit 0
 fi
 
@@ -25,6 +26,5 @@ fi
 grep -Fq 'IMAP_FETCH_TIMEOUT_SECONDS' "$NOTIFY_SCRIPT"
 grep -Fq 'timeout --kill-after=5' "$NOTIFY_SCRIPT"
 grep -Fq 'onChangedMail: ~/.config/imapnotify/notify.sh' "$IMAPNOTIFY_CONFIG"
-grep -Fxq 'TimeoutStopSec=10' "$IMAPNOTIFY_SERVICE"
 
 printf '%s\n' 'goimapnotify timeout tests passed'

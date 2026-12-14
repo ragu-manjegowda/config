@@ -1,19 +1,31 @@
 #!/usr/bin/env python3
 """Check the user-owned Awesome session without starting a desktop."""
 
+import fcntl
 import os
+import pty
+import select
 import shlex
+import shutil
+import signal
+import struct
 import subprocess
 import tempfile
+import termios
+import time
 import tomllib
 import unittest
 from pathlib import Path
 
 CHECK = Path(__file__).resolve().parents[2] / "check-awesome-session.sh"
 LAUNCHER = (
-    Path(__file__).resolve().parents[3] / "misc/usr/local/libexec/awesome-session"
+    Path(__file__).resolve().parents[3]
+    / "misc/usr/local/libexec/awesome-session"
 )
-SESSION = Path(__file__).resolve().parents[4] / ".local/share/xsessions/awesome.desktop"
+SESSION = (
+    Path(__file__).resolve().parents[4]
+    / ".local/share/xsessions/awesome.desktop"
+)
 GREETER = Path(__file__).resolve().parents[3] / "misc/etc/greetd/config.toml"
 
 
@@ -22,7 +34,9 @@ class DesktopSessionTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(prefix="desktop session ")
         self.addCleanup(self.temporary.cleanup)
         self.home = Path(self.temporary.name)
-        self.source = self.home / ".config/misc/usr/local/libexec/awesome-session"
+        self.source = (
+            self.home / ".config/misc/usr/local/libexec/awesome-session"
+        )
         self.launcher = self.home / ".local/bin/awesome-session"
         self.session = self.home / ".local/share/xsessions/awesome.desktop"
         self.configuration = self.home / ".config/awesome/rc.lua"
@@ -36,7 +50,9 @@ class DesktopSessionTests(unittest.TestCase):
             destination.parent.mkdir(parents=True, exist_ok=True)
         self.source.write_text("#!/usr/bin/env bash\nexit 0\n")
         self.source.chmod(0o755)
-        self.launcher.symlink_to("../../.config/misc/usr/local/libexec/awesome-session")
+        self.launcher.symlink_to(
+            "../../.config/misc/usr/local/libexec/awesome-session"
+        )
         self.session.write_text(SESSION.read_text())
         self.configuration.touch()
         self.awesome.write_text(
@@ -110,11 +126,15 @@ class DesktopSessionTests(unittest.TestCase):
         self.assertNotIn("--remember-session", greeter)
         self.assertNotIn("--remember-user-session", greeter)
         self.assertIn(
-            "/etc/greetd/sessions", greeter[greeter.index("--sessions") + 1].split(":")
+            "/etc/greetd/sessions",
+            greeter[greeter.index("--sessions") + 1].split(":"),
         )
         subprocess.run(
             shlex.split(greeter[greeter.index("--cmd") + 1]),
-            cwd="/", env=self.environment, check=True, capture_output=True,
+            cwd="/",
+            env=self.environment,
+            check=True,
+            capture_output=True,
         )
         self.assertEqual(
             self.arguments.read_text().splitlines(),
@@ -124,6 +144,62 @@ class DesktopSessionTests(unittest.TestCase):
     def test_missing_launcher(self):
         self.launcher.unlink()
         self.assert_failure("launcher is missing")
+
+    @unittest.skipUnless(shutil.which("tuigreet"), "tuigreet is not installed")
+    def test_stock_f3_menu_lists_terminal_and_awesome(self):
+        args = shlex.split(
+            tomllib.loads(GREETER.read_text())["default_session"]["command"]
+        )
+        args[args.index("--cmd") + 1] = "fixture-default"
+        paths = args.index("--sessions") + 1
+        args[paths] = ":".join(
+            str(
+                GREETER.parent / "sessions"
+                if path == "/etc/greetd/sessions"
+                else self.home / "empty"
+            )
+            for path in args[paths].split(":")
+        )
+        paths = args.index("--xsessions") + 1
+        self.assertEqual(
+            Path(args[paths]).parts[-3:], (".local", "share", "xsessions")
+        )
+        args[paths] = str(self.session.parent)
+        pid, master = pty.fork()
+        if pid == 0:
+            try:
+                fcntl.ioctl(
+                    0, termios.TIOCSWINSZ, struct.pack("HHHH", 36, 110, 0, 0)
+                )
+                os.execvpe(
+                    args[0],
+                    [*args, "--no-config", "--mock"],
+                    self.environment
+                    | {"TERM": "xterm-256color", "LC_ALL": "C"},
+                )
+            finally:
+                os._exit(1)
+
+        def wait_for(*labels):
+            output = bytearray()
+            deadline = time.monotonic() + 5
+            while not all(label in output for label in labels):
+                remaining = deadline - time.monotonic()
+                if (
+                    remaining <= 0
+                    or not select.select([master], [], [], remaining)[0]
+                ):
+                    self.fail(f"tuigreet did not display {labels!r}")
+                output.extend(os.read(master, 65536))
+
+        try:
+            wait_for(b"Username")
+            os.write(master, b"\x1bOR")
+            wait_for(b"Terminal (zsh)", b"awesome")
+        finally:
+            os.kill(pid, signal.SIGTERM)
+            os.close(master)
+            os.waitpid(pid, 0)
 
     @unittest.skipUnless(
         Path("/usr/bin/startx").is_file(), "xorg-xinit is not installed"
