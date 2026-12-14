@@ -4,8 +4,10 @@ set -u
 
 name=searxng
 mcp_name=searxng-mcp
-settings="${XDG_CONFIG_HOME:-$HOME/.config}/opencode/searxng/settings.yml"
+opencode_config_home="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
+settings="$opencode_config_home/searxng/settings.yml"
 sandbox=0
+vpn_command=()
 use_searxng=0
 select_session=0
 git_root=
@@ -19,13 +21,17 @@ sandbox_config_no_searxng='{"mcp":{"searxng":{"enabled":false}},"permission":{"e
 
 usage() {
     cat <<'EOF'
-Usage: oc [--searxng] [--sandbox] [--session] [--update-plugins] [opencode args...]
+Usage: oc [--vpn] [--searxng] [--sandbox] [--session] [--update-plugins] [opencode args...]
 
 Launch OpenCode. Local SearXNG MCP support is opt-in.
 
 Options:
   --searxng, --search, --docker
       Start Docker/SearXNG and launch OpenCode with SearXNG MCP support.
+  --vpn
+      Route OpenCode HTTP(S) requests through the isolated Prisma Access VPN,
+      connecting if needed. Requires prisma-access-agent. Skip automatic
+      plugin updates for this launch.
   --sandbox
       Require the current directory to be a Git repository root, launch OpenCode
       through firejail, auto-allow OpenCode permissions, keep OpenCode's normal
@@ -520,14 +526,14 @@ launch_opencode() {
             fi
         done
 
-        firejail "${firejail_args[@]}" "$opencode_bin" "$@"
+        "${vpn_command[@]}" firejail "${firejail_args[@]}" "$opencode_bin" "$@"
         rc=$?
         rm -f "$sandbox_user_marker"
         cleanup_sandbox_home_if_unused "$sandbox_home" "$sandbox_users_dir"
         return "$rc"
     fi
 
-    opencode "$@"
+    "${vpn_command[@]}" opencode "$@"
 }
 
 ensure_git_root() {
@@ -633,6 +639,9 @@ while [ "$#" -gt 0 ]; do
         --sandbox)
             sandbox=1
             ;;
+        --vpn)
+            vpn_command=(/usr/bin/python3 "$opencode_config_home/prisma_vpn.py")
+            ;;
         --session)
             if [ -n "${2:-}" ] && [ "${2#-}" = "$2" ]; then
                 opencode_args+=(--session "$2")
@@ -665,7 +674,9 @@ if [ "$sandbox" -eq 1 ]; then
     fi
 fi
 
-update_opencode_plugins
+if [ "${#vpn_command[@]}" -eq 0 ]; then
+    update_opencode_plugins
+fi
 
 if [ "$use_searxng" -ne 1 ]; then
     # Default behavior: launch OpenCode without SearXNG.

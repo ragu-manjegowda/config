@@ -11,6 +11,8 @@ export CODEX_HOME="${CODEX_HOME:-$config_home/codex}"
 python="${CX_PYTHON:-$HOME/.local/share/venv/bin/python}"
 tools="$config_home/codex/tools.py"
 sandbox=0
+vpn=0
+vpn_command=()
 picker=0
 session=
 git_root=
@@ -25,13 +27,16 @@ pane_active_style=
 
 usage() {
     cat <<'EOF'
-Usage: cx [--sandbox] [--session [ID]] [Codex args...]
+Usage: cx [--vpn] [--sandbox] [--session [ID]] [Codex args...]
 
 Launch Codex with the shared Solarized theme and normal Codex state/auth.
 
   --sandbox   Require a Git checkout root and use oc-style Firejail isolation.
               Auto-allow Codex inside it, disable shared-daemon execution, and
               keep normal Codex config/sessions and developer tool state visible.
+  --vpn       Route Codex HTTP(S) requests through the isolated Prisma Access
+              VPN. Requires prisma-access-agent. Connect if needed and start
+              Codex without the shared daemon.
   --session   Pick a saved interactive session using fzf. Enter resumes it;
               Ctrl-D twice deletes the selected session and refreshes the list.
   --session ID
@@ -252,7 +257,7 @@ launch_sandbox() {
             [[ ! -S "$path" ]] || firejail_args+=(--noblacklist="$path" --read-write="$path")
         done
     fi
-    firejail "${firejail_args[@]}" "$binary" --no-daemon \
+    "${vpn_command[@]}" firejail "${firejail_args[@]}" "$binary" --no-daemon \
         --dangerously-bypass-approvals-and-sandbox --cd "$git_root" \
         -c 'tui.resume_cwd="current"' "$@" <&0 &
     child=$!
@@ -274,6 +279,7 @@ while [[ "$#" -gt 0 ]]; do
     case "$1" in
         -h|--help) usage; exit 0 ;;
         --sandbox) sandbox=1 ;;
+        --vpn) vpn=1 ;;
         --session)
             if [[ -n "${2:-}" && "$2" != -* ]]; then session=$2; shift; else picker=1; fi ;;
         --session=*) session=${1#*=}; [[ -n "$session" ]] || { printf 'cx: missing session ID\n' >&2; exit 1; } ;;
@@ -286,12 +292,25 @@ if [[ "$sandbox" -eq 1 ]]; then
     root=$(git rev-parse --show-toplevel 2>/dev/null) || { printf 'cx: this is not a root of a git repository\n' >&2; exit 1; }
     git_root=$(realpath "$root")
     [[ "$git_root" == "$(pwd -P)" ]] || { printf 'cx: this is not a root of a git repository\n' >&2; exit 1; }
+fi
+if [[ "$vpn" -eq 1 || "$sandbox" -eq 1 ]]; then
+    no_daemon=0
     for argument in "${arguments[@]}"; do
-        case "$argument" in --remote|--remote=*) printf 'cx: --remote cannot run inside the local sandbox\n' >&2; exit 1 ;; esac
+        case "$argument" in
+            --) break ;;
+            --remote|--remote=*) printf 'cx: --remote cannot be combined with --vpn or --sandbox\n' >&2; exit 1 ;;
+            --no-daemon) no_daemon=1 ;;
+        esac
     done
 fi
 if [[ "$picker" -eq 1 ]]; then session=$(select_session) || exit $?; fi
 if [[ -n "$session" ]]; then arguments=(resume "$session" "${arguments[@]}"); fi
+if [[ "$vpn" -eq 1 ]]; then
+    vpn_command=(/usr/bin/python3 "$config_home/codex/prisma_vpn.py")
+    if [[ "$sandbox" -eq 0 && "$no_daemon" -eq 0 ]]; then
+        arguments=(--no-daemon "${arguments[@]}")
+    fi
+fi
 if command -v darkman >/dev/null 2>&1; then
     mode=$(timeout 1 darkman get 2>/dev/null || true)
     case "$mode" in light|dark) "$python" "$tools" theme "$mode" || exit $? ;; esac
@@ -309,11 +328,11 @@ if uses_shared_tui "${arguments[@]}"; then
     check_daemon_on_exit=1
 fi
 if [[ -n "$theme_pane" || "$check_daemon_on_exit" -eq 1 ]]; then
-    codex "${arguments[@]}" <&0 &
+    "${vpn_command[@]}" codex "${arguments[@]}" <&0 &
     child=$!
     wait "$child"
     rc=$?
     child=
     exit "$rc"
 fi
-exec codex "${arguments[@]}"
+exec "${vpn_command[@]}" codex "${arguments[@]}"

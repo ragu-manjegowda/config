@@ -1,5 +1,6 @@
 .config/bash/bash_extras filter=git-crypt diff=git-crypt
 .config/codex/config.toml filter=git-crypt diff=git-crypt
+.config/codex/prisma_vpn.py filter=git-crypt diff=git-crypt
 .config/imapnotify/** filter=git-crypt diff=git-crypt
 .config/neomutt/accounts/** filter=git-crypt diff=git-crypt
 .config/neomutt/accounts/alias-blacklist filter=git-crypt diff=git-crypt
@@ -8,6 +9,7 @@
 .config/opencode/dcp.jsonc filter=git-crypt diff=git-crypt
 .config/opencode/get-models.sh filter=git-crypt diff=git-crypt
 .config/opencode/opencode.json filter=git-crypt diff=git-crypt
+.config/opencode/prisma_vpn.py filter=git-crypt diff=git-crypt
 .config/opencode/tui.json filter=git-crypt diff=git-crypt
 .config/openconnect-gp/gateways filter=git-crypt diff=git-crypt
 .config/scripts/sync-wiki.sh filter=git-crypt diff=git-crypt

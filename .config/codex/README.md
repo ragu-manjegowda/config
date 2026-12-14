@@ -7,6 +7,7 @@ by `oc`, with Codex's CLI, state, and custom themes.
 cx                         # normal Codex, normal approval settings
 cx --session               # fzf picker; Enter resumes, Ctrl-D twice deletes
 cx --session UUID          # resume a specific session
+cx --session --vpn         # resume Codex through the isolated Prisma Access VPN
 cx --sandbox               # run from the root of a Git checkout
 cx --sandbox --session     # pick a session and resume inside Firejail
 cx --search -m MODEL       # ordinary Codex options are forwarded
@@ -22,6 +23,17 @@ Local interactive `cx` launches use the shared daemon. When the client exits,
 clients and the server reports no active turns or queued work. Remote-control
 daemons and inconclusive checks are left alone. This best-effort cleanup uses
 Linux `ss` and Python `websockets`.
+
+## Isolated VPN
+
+`--vpn` routes Codex and OpenCode HTTP and HTTPS requests through the same Prisma
+Access namespace TCP helper used by SSH. A connected isolated tunnel is reused.
+If needed, Prisma Access starts it with the normal gateway picker. The launch
+requires the installed Prisma Access package's existing passwordless TCP-helper
+permission and system Python 3. Each launcher loads `prisma_vpn.py` from its own
+XDG config directory. The OpenCode entry point loads the shared proxy from the
+Codex config directory. Codex runs without the shared daemon so resumed sessions
+use the proxy. Local loopback requests stay direct.
 
 ## Sandbox
 
