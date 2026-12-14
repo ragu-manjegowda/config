@@ -68,11 +68,13 @@ fi
 
 log_info "AppArmor..."
 require_package apparmor
+check_copy "${MISC_DIR}/etc/apparmor.d/local/mbsync" /etc/apparmor.d/local/mbsync
 enable_system_service apparmor
 if [[ -f /sys/module/apparmor/parameters/enabled ]]; then
     _aa_enabled="$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null || echo 'N')"
     if [[ "$_aa_enabled" == "Y" ]]; then
         log_ok "AppArmor is active"
+        sudo apparmor_parser -r /etc/apparmor.d/mbsync
     else
         log_warn "AppArmor installed and enabled but not active (needs reboot with lsm= kernel param)"
     fi

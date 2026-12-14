@@ -377,15 +377,15 @@ done
 for script in accounts/work/oauth2.py accounts/personal/oauth2.py; do
     file=~/.config/neomutt/$script
     if is_git_crypt_locked "$file"; then
-        echo -e "Testing $script syntax... ${YELLOW}⚠ SKIPPED${NC} (git-crypt locked)"
+        echo -e "Testing $script startup... ${YELLOW}⚠ SKIPPED${NC} (git-crypt locked)"
     elif [ -r "$file" ]; then
-        echo -n "Testing $script syntax... "
-        if python -m py_compile "$file" 2>/dev/null; then
+        echo -n "Testing $script starts without the user's Python environment... "
+        if PATH=/nonexistent PYTHONHOME=/nonexistent "$file" --help >/dev/null; then
             echo -e "${GREEN}✓ PASSED${NC}"
             ((passed++))
         else
             echo -e "${RED}✗ FAILED${NC}"
-            echo "  $script has syntax errors"
+            echo "  $script could not start in isolation"
             ((failed++))
         fi
     fi

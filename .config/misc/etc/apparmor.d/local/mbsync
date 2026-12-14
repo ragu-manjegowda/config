@@ -1,0 +1,25 @@
+owner @{HOME}/.config/neomutt/accounts/{personal,work}/mbsyncrc r,
+owner @{HOME}/.config/neomutt/.gitignored/maildir/{gmail-personal,outlook}/ rw,
+owner @{HOME}/.config/neomutt/.gitignored/maildir/{gmail-personal,outlook}/**/ rw,
+owner @{HOME}/.config/neomutt/.gitignored/maildir/{gmail-personal,outlook}/**/{cur,new,tmp}/* rw,
+owner @{HOME}/.config/neomutt/.gitignored/maildir/{gmail-personal,outlook}/**/{.uidvalidity,.mbsyncstate,.mbsyncstate.*} rwk,
+/usr/lib/sasl2/ r,
+/usr/lib/sasl2/*.so* mr,
+@{run}/systemd/resolve/io.systemd.Resolve rw,
+/usr/bin/{ba,}sh rix,
+owner @{HOME}/.config/neomutt/accounts/{personal,work}/oauth2.py rCx -> neomutt-oauth,
+
+profile neomutt-oauth {
+  include <abstractions/base>
+  include <abstractions/nameservice-strict>
+  include <abstractions/openssl>
+  include <abstractions/ssl_certs>
+  include <abstractions/python>
+  @{run}/systemd/resolve/io.systemd.Resolve rw,
+  network inet stream,
+  network inet6 stream,
+  /usr/bin/env rix,
+  /usr/bin/python3{,.[0-9],.[0-9][0-9]} rix,
+  owner @{HOME}/.config/neomutt/accounts/{personal,work}/oauth2.py r,
+  owner @{HOME}/.config/neomutt/credentials/token_{gmail-personal,outlook} rw,
+}
