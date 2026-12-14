@@ -102,6 +102,25 @@ class DesktopSessionTests(unittest.TestCase):
             ["x11", "/usr/bin/env", str(self.launcher), "--"],
         )
 
+    def test_greeter_defaults_to_authenticated_users_awesome_launcher(self):
+        self.prepare_launcher()
+        greeter = shlex.split(
+            tomllib.loads(GREETER.read_text())["default_session"]["command"]
+        )
+        self.assertNotIn("--remember-session", greeter)
+        self.assertNotIn("--remember-user-session", greeter)
+        self.assertIn(
+            "/etc/greetd/sessions", greeter[greeter.index("--sessions") + 1].split(":")
+        )
+        subprocess.run(
+            shlex.split(greeter[greeter.index("--cmd") + 1]),
+            cwd="/", env=self.environment, check=True, capture_output=True,
+        )
+        self.assertEqual(
+            self.arguments.read_text().splitlines(),
+            ["x11", "/usr/bin/env", str(self.launcher), "--"],
+        )
+
     def test_missing_launcher(self):
         self.launcher.unlink()
         self.assert_failure("launcher is missing")

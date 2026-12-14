@@ -1,0 +1,5 @@
+[Desktop Entry]
+Name=Terminal (zsh)
+Comment=Log in to a text shell without starting X11 or Wayland
+Exec=/usr/bin/env XDG_SESSION_TYPE=tty /bin/zsh -l
+Type=Application

@@ -28,6 +28,8 @@ esac
 bash "${HOME}/.config/scripts/check-awesome-session.sh"
 
 log_info "Greetd config..."
+check_copy "${MISC_DIR}/etc/greetd/sessions/terminal.desktop" \
+    /etc/greetd/sessions/terminal.desktop
 _validate_greetd() {
     python -c '
 import sys

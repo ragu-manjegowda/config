@@ -120,6 +120,11 @@ The launcher starts X with `startx` when `DISPLAY` is unset, so it also works
 as a free-form command from tuigreet's F2 menu. When tuigreet's normal X11
 session wrapper already started X, it reuses that display instead.
 
+Awesome is the default on each login. Press **F3** at the username prompt
+to choose Terminal or another session. If the password prompt is already
+open, press **Esc**, then **F3**: Esc cancels authentication and clears the
+input; F3 alone opens the picker without cancelling the pending login.
+
 To override the command at login, press F2 (Fn+F2 if the keyboard sends media
 keys), use Ctrl+U to clear the field, enter the full path to
 `~/.local/bin/awesome-session`, and press Enter to confirm before authenticating.
