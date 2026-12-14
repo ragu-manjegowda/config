@@ -28,6 +28,7 @@ ddcutil
 docker
 docker-buildx
 docker-compose
+einthusan-library-git
 exfatprogs
 fail2ban
 feh

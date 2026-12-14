@@ -8,6 +8,7 @@ calibre-bin
 check-broken-packages-pacman-hook-git
 cppreference
 cyrus-sasl-xoauth2-git
+einthusan-library-git
 find-cursor
 goimapnotify-git
 gtk-theme-numix-solarized
