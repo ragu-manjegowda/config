@@ -38,7 +38,7 @@ function M.on_attach(bufnr)
     local function opts(desc)
         return {
             desc = "nvim-tree: " .. desc,
-            buffer = bufnr,
+            buf = bufnr,
             nowait = true,
         }
     end

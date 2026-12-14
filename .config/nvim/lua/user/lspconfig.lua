@@ -26,7 +26,7 @@ end
 -- @return table
 local opts = function(desc, bufnr)
     return {
-        buffer = bufnr,
+        buf = bufnr,
         desc = "lsp: " .. desc
     }
 end

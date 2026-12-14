@@ -169,7 +169,7 @@ function M.set_autocommands_using_lua()
                 M.keymap(
                     "n", "<leader>v", "<C-w><CR><C-w>L",
                     {
-                        buffer = true,
+                        buf = 0,
                         desc = "Open in vertical split"
                     }
                 )
@@ -177,7 +177,7 @@ function M.set_autocommands_using_lua()
                 M.keymap(
                     "n", "<leader><Tab>", "<C-w><CR><C-w>T",
                     {
-                        buffer = true,
+                        buf = 0,
                         desc = "Open in new tab"
                     }
                 )
@@ -218,7 +218,7 @@ function M.set_autocommands_using_lua()
         { "TextYankPost" },
         {
             callback = function()
-                vim.hl.on_yank { timeout = 500 }
+                vim.hl.hl_op { timeout = 500 }
             end,
             desc     = "Highlight yanks",
             group    = "highlight_yanks",
@@ -235,14 +235,14 @@ function M.set_autocommands_using_lua()
                 M.keymap(
                     "n", "<enter>", "K",
                     {
-                        buffer = true,
+                        buf = 0,
                         desc = "Go to section"
                     }
                 )
                 M.keymap(
                     "n", "<backspace>", "<c-o>",
                     {
-                        buffer = true,
+                        buf = 0,
                         desc = "Go back"
                     }
                 )

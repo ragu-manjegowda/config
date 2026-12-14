@@ -72,7 +72,7 @@ function M.config()
 
             local opts = function(desc)
                 return {
-                    buffer = bufnr,
+                    buf = bufnr,
                     expr = true,
                     desc = "gitsigns: " .. desc
                 }
