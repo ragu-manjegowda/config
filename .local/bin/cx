@@ -12,6 +12,7 @@ python="${CX_PYTHON:-$HOME/.local/share/venv/bin/python}"
 tools="$config_home/codex/tools.py"
 sandbox=0
 vpn=0
+inference=0
 vpn_command=()
 picker=0
 session=
@@ -27,10 +28,12 @@ pane_active_style=
 
 usage() {
     cat <<'EOF'
-Usage: cx [--vpn] [--sandbox] [--session [ID]] [Codex args...]
+Usage: cx [--inference] [--vpn] [--sandbox] [--session [ID]] [Codex args...]
 
 Launch Codex with the shared Solarized theme and normal Codex state/auth.
 
+  --inference Use the inference profile for this
+              launch only. Does not change your ChatGPT login or enable VPN.
   --sandbox   Require a Git checkout root and use oc-style Firejail isolation.
               Auto-allow Codex inside it, disable shared-daemon execution, and
               keep normal Codex config/sessions and developer tool state visible.
@@ -280,6 +283,7 @@ while [[ "$#" -gt 0 ]]; do
         -h|--help) usage; exit 0 ;;
         --sandbox) sandbox=1 ;;
         --vpn) vpn=1 ;;
+        --inference) inference=1 ;;
         --session)
             if [[ -n "${2:-}" && "$2" != -* ]]; then session=$2; shift; else picker=1; fi ;;
         --session=*) session=${1#*=}; [[ -n "$session" ]] || { printf 'cx: missing session ID\n' >&2; exit 1; } ;;
@@ -293,23 +297,35 @@ if [[ "$sandbox" -eq 1 ]]; then
     git_root=$(realpath "$root")
     [[ "$git_root" == "$(pwd -P)" ]] || { printf 'cx: this is not a root of a git repository\n' >&2; exit 1; }
 fi
-if [[ "$vpn" -eq 1 || "$sandbox" -eq 1 ]]; then
+if [[ "$inference" -eq 1 && -z "${OPENCODE_API_KEY:-}" ]]; then
+    printf 'cx: inference requires OPENCODE_API_KEY\n' >&2
+    exit 1
+fi
+if [[ "$vpn" -eq 1 || "$sandbox" -eq 1 || "$inference" -eq 1 ]]; then
     no_daemon=0
     for argument in "${arguments[@]}"; do
         case "$argument" in
             --) break ;;
-            --remote|--remote=*) printf 'cx: --remote cannot be combined with --vpn or --sandbox\n' >&2; exit 1 ;;
+            --remote|--remote=*) printf 'cx: --remote cannot be combined with --vpn, --sandbox or --inference\n' >&2; exit 1 ;;
+            -p*|--profile|--profile=*|--cloud|--oss|--local-provider|--local-provider=*)
+                if [[ "$inference" -eq 1 ]]; then
+                    printf 'cx: --inference cannot be combined with %s\n' "${argument%%=*}" >&2
+                    exit 1
+                fi ;;
             --no-daemon) no_daemon=1 ;;
         esac
     done
 fi
 if [[ "$picker" -eq 1 ]]; then session=$(select_session) || exit $?; fi
 if [[ -n "$session" ]]; then arguments=(resume "$session" "${arguments[@]}"); fi
+if [[ "$inference" -eq 1 ]]; then
+    arguments=(--profile inference "${arguments[@]}")
+fi
 if [[ "$vpn" -eq 1 ]]; then
     vpn_command=(/usr/bin/python3 "$config_home/codex/prisma_vpn.py")
-    if [[ "$sandbox" -eq 0 && "$no_daemon" -eq 0 ]]; then
-        arguments=(--no-daemon "${arguments[@]}")
-    fi
+fi
+if [[ ( "$vpn" -eq 1 || "$inference" -eq 1 ) && "$sandbox" -eq 0 && "$no_daemon" -eq 0 ]]; then
+    arguments=(--no-daemon "${arguments[@]}")
 fi
 if command -v darkman >/dev/null 2>&1; then
     mode=$(timeout 1 darkman get 2>/dev/null || true)

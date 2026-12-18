@@ -214,6 +214,86 @@ class LauncherTests(unittest.TestCase):
             self.calls()[0]["args"], ["resume", identifier, "follow up"]
         )
 
+    def test_inference_switches_only_this_launch(self):
+        config = self.codex_home / "config.toml"
+        original = config.read_bytes()
+        env = {"OPENCODE_API_KEY": "test-inference-key"}
+        result = self.run_cx("--inference", "--session=fixture", extra=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            self.calls()[-1]["args"],
+            ["--no-daemon", "--profile", "inference", "resume", "fixture"],
+        )
+        result = self.run_cx(extra=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls()[-1]["args"], [])
+        self.assertEqual(config.read_bytes(), original)
+
+    def test_session_resume_profile_is_explicit(self):
+        identifier = self.seed_sessions()
+        with sqlite3.connect(self.codex_home / "state_5.sqlite") as database:
+            database.execute(
+                "ALTER TABLE threads ADD COLUMN model_provider TEXT"
+            )
+            database.execute(
+                "UPDATE threads SET model_provider = ? WHERE id = ?",
+                ("nvidia-openai", identifier),
+            )
+        for args in (("--session",), ("--session", identifier)):
+            with self.subTest(args=args):
+                result = self.run_cx(*args, extra={"OPENCODE_API_KEY": ""})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(
+                    self.calls()[-1]["args"], ["resume", identifier]
+                )
+
+                result = self.run_cx(
+                    "--inference",
+                    *args,
+                    extra={"OPENCODE_API_KEY": "test-inference-key"},
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(
+                    self.calls()[-1]["args"],
+                    [
+                        "--no-daemon",
+                        "--profile",
+                        "inference",
+                        "resume",
+                        identifier,
+                    ],
+                )
+
+    def test_inference_requires_key_and_rejects_conflicting_modes(self):
+        result = self.run_cx(
+            "--inference", "--vpn", extra={"OPENCODE_API_KEY": ""}
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("requires OPENCODE_API_KEY", result.stderr)
+        for args in (
+            ["--remote=unix://"],
+            ["-p", "other"],
+            ["--profile=other"],
+            ["--oss"],
+            ["--cloud"],
+        ):
+            with self.subTest(args=args):
+                result = self.run_cx(
+                    "--inference", *args, extra={"OPENCODE_API_KEY": "test"}
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("cannot be combined", result.stderr)
+        self.assertFalse(self.calls())
+
+    def test_inference_sandbox_receives_profile(self):
+        result = self.run_cx(
+            "--sandbox", "--inference", extra={"OPENCODE_API_KEY": "test"}
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        args = self.calls()[-1]["args"]
+        self.assertEqual(args.count("--no-daemon"), 1)
+        self.assertEqual(args[-2:], ["--profile", "inference"])
+
     def test_idle_cleanup_runs_only_after_a_local_interactive_client(self):
         invocation_log = self.root / "idle-check"
         (self.codex_home / "tools.py").write_text(
@@ -391,6 +471,12 @@ class LauncherTests(unittest.TestCase):
             ),
             ("cx", "codex", ["--no-daemon", "--vpn"], ["--no-daemon"]),
             (
+                "cx",
+                "codex",
+                ["--inference", "--vpn", "-m", "fixture"],
+                ["--no-daemon", "--profile", "inference", "-m", "fixture"],
+            ),
+            (
                 "oc",
                 "opencode",
                 ["--vpn", "--session", "fixture"],
@@ -410,10 +496,12 @@ class LauncherTests(unittest.TestCase):
                 log.unlink(missing_ok=True)
                 result = subprocess.run(
                     [HOME / ".local/bin" / launcher, *arguments],
+                    check=False,
                     cwd=self.repo,
                     env=self.env
                     | {
                         "TEST_PROXY": str(log),
+                        "OPENCODE_API_KEY": "test",
                         "TEST_PLUGIN_PROBE": str(plugin_probe),
                         "OC_DISABLE_PLUGIN_AUTOUPDATE": "0",
                     },

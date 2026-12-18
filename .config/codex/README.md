@@ -5,6 +5,8 @@ by `oc`, with Codex's CLI, state, and custom themes.
 
 ```sh
 cx                         # normal Codex, normal approval settings
+cx --inference             # NVIDIA inference instead of ChatGPT for this launch
+cx --inference --vpn       # same endpoint through the isolated Prisma VPN
 cx --session               # fzf picker; Enter resumes, Ctrl-D twice deletes
 cx --session UUID          # resume a specific session
 cx --session --vpn         # resume Codex through the isolated Prisma Access VPN
@@ -17,12 +19,20 @@ cx -- exec --help          # -- stops interpreting launcher options
 The picker reads only thread metadata from Codex's SQLite state. It excludes
 archived and subagent threads; deletion uses `codex delete --force`. Cancelling
 the picker does not start Codex. `--session=UUID` also works.
+Use `cx --session` for chats on the provider in `config.toml` and
+`cx --inference --session` for NVIDIA chats. Codex binds a saved chat to its
+original provider. Changing the profile cannot move the chat to another provider.
 
 Local interactive `cx` launches use the shared daemon. When the client exits,
 `cx` asks Codex to stop the daemon only if the local socket has no other
 clients and the server reports no active turns or queued work. Remote-control
 daemons and inconclusive checks are left alone. This best-effort cleanup uses
 Linux `ss` and Python `websockets`.
+
+`--inference` selects `$CODEX_HOME/inference.config.toml` and the NVIDIA model
+catalog. Export `OPENCODE_API_KEY` in the launching shell. Inference sessions
+use a separate process, not the shared daemon, and do not replace your ChatGPT
+login. Start plain `cx` to use your normal provider again.
 
 ## Isolated VPN
 

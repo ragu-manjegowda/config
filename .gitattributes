@@ -1,5 +1,6 @@
 .config/bash/bash_extras filter=git-crypt diff=git-crypt
 .config/codex/config.toml filter=git-crypt diff=git-crypt
+.config/codex/inference.config.toml filter=git-crypt diff=git-crypt
 .config/codex/prisma_vpn.py filter=git-crypt diff=git-crypt
 .config/imapnotify/** filter=git-crypt diff=git-crypt
 .config/neomutt/accounts/** filter=git-crypt diff=git-crypt
