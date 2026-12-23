@@ -1,7 +1,7 @@
 # Codex launcher and Solarized themes
 
-`~/.local/bin/cx` provides the session picker and Git-root Firejail workflow used
-by `oc`, with Codex's CLI, state, and custom themes.
+`~/.local/bin/cx` provides session picking, a Git-root workspace sandbox, and
+Solarized themes for the Codex CLI.
 
 ```sh
 cx                         # normal Codex, normal approval settings
@@ -11,7 +11,7 @@ cx --session               # fzf picker; Enter resumes, Ctrl-D twice deletes
 cx --session UUID          # resume a specific session
 cx --session --vpn         # resume Codex through the isolated Prisma Access VPN
 cx --sandbox               # run from the root of a Git checkout
-cx --sandbox --session     # pick a session and resume inside Firejail
+cx --sandbox --session     # resume in the current Git checkout with workspace permissions
 cx --search -m MODEL       # ordinary Codex options are forwarded
 cx -- exec --help          # -- stops interpreting launcher options
 ```
@@ -47,23 +47,14 @@ use the proxy. Local loopback requests stay direct.
 
 ## Sandbox
 
-`--sandbox` requires Firejail and a Git checkout root. It makes the host home
-read-only, then permits writes to the checkout and the developer config, package,
-cache, data, and state locations listed in the launcher. Git config remains
-read-only. This is the `oc` developer sandbox workflow, with persistent Codex
-configuration, authentication, and sessions, rather than a disposable account.
+Run `cx --sandbox` from the root of a Git checkout. It starts a local Codex
+process with `--sandbox workspace-write --ask-for-approval on-request --no-daemon`.
+Codex can run routine workspace commands directly when permitted by the active
+policy. Network access and actions outside the workspace may require approval.
 
-Codex runs with `--no-daemon` so execution remains inside Firejail, and
-`--dangerously-bypass-approvals-and-sandbox` so Firejail supplies the isolation
-boundary. Remote app-server connections are rejected in this mode. Without the
-wrapper flag, `-s MODE` or `--sandbox=MODE` selects Codex's native sandbox.
-
-The temporary HOME is `$XDG_STATE_HOME/codex/sandbox-home` (default
-`~/.local/state/codex/sandbox-home`). Setup and cleanup are locked; its contents
-are removed after the last sandbox exits. Persistent Codex and developer state
-are retained. Like `oc`, a working Docker daemon is exposed automatically;
-Docker access permits operations beyond the filesystem sandbox. Set
-`CX_SANDBOX_DOCKER=0` to omit this access.
+When resuming a session with `--sandbox --session`, the current checkout is used
+as the working directory. To select a different native mode, pass `-s MODE` or
+`--sandbox=MODE` in a plain `cx` invocation.
 
 ## Themes and darkman
 
@@ -90,7 +81,7 @@ allowlist `.gitignore`.
 
 Dependencies: installed Codex, Bash, the shared
 `~/.local/share/venv/bin/python` (Python 3.11+), fzf for the picker, and
-Firejail/Git/flock for the sandbox. `CX_PYTHON` overrides the helper interpreter.
+Git for the workspace sandbox. `CX_PYTHON` overrides the helper interpreter.
 
 ## Checks
 
@@ -100,5 +91,5 @@ ruff check ~/.config/codex
 bash -n ~/.local/bin/cx
 ```
 
-The regression suite isolates HOME and mocks interactive tools; native Codex and
-real Firejail checks additionally verify CLI compatibility and filesystem writes.
+The regression suite isolates user state and mocks interactive tools. A native
+Codex sandbox check can verify CLI compatibility and workspace access.

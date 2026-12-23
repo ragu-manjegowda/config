@@ -119,6 +119,7 @@ rdrview-git
 redshift
 refind
 reflector-pacman-hook-git
+revc-git
 rofi
 rofi-calc
 rofi-emoji

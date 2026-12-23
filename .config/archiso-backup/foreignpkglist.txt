@@ -32,6 +32,7 @@ prisma-access-browser-bin
 qt-solarized
 rdrview-git
 reflector-pacman-hook-git
+revc-git
 ruby-neovim
 sioyek-git
 solarized-colors-iconpack-git

@@ -6,12 +6,10 @@ import os
 import plistlib
 import pty
 import shutil
-import signal
 import sqlite3
 import subprocess
 import sys
 import tempfile
-import time
 import tomllib
 import unittest
 import uuid
@@ -28,7 +26,7 @@ TOOLS = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(TOOLS)
 
 MOCK = r"""#!/usr/bin/python3
-import json, os, subprocess, sys, time
+import json, os, sys
 from pathlib import Path
 name = Path(sys.argv[0]).name
 args = sys.argv[1:]
@@ -46,26 +44,11 @@ elif name == 'fzf':
         sys.exit(130)
     rows = text.splitlines()
     if rows: print(rows[0])
-elif name == 'firejail':
-    Path(os.environ['TEST_FIREJAIL']).write_text(json.dumps(args))
-    for index, arg in enumerate(args):
-        if not arg.startswith('--'):
-            break
-    environment = dict(os.environ)
-    for arg in args[:index]:
-        if arg.startswith('--env='):
-            key, value = arg[len('--env='):].split('=',1)
-            environment[key] = value
-    sys.exit(subprocess.call(args[index:], env=environment))
 else:
     with open(os.environ['TEST_CODEX'], 'a') as output:
         output.write(json.dumps({'args':args,'home':os.environ['HOME'],
                                 'codex_home':os.environ.get('CODEX_HOME'),
                                 'stdin_tty':sys.stdin.isatty()})+'\n')
-    if os.environ.get('TEST_GATE'):
-        gate = Path(os.environ['TEST_GATE'])
-        Path(str(gate) + '.ready').touch()
-        while not gate.exists(): time.sleep(0.01)
     sys.exit(int(os.environ.get('TEST_EXIT', '0')))
 """
 
@@ -87,7 +70,7 @@ class LauncherTests(unittest.TestCase):
         (self.home / ".config/git").mkdir()
         self.bin = self.root / "bin"
         self.bin.mkdir()
-        for name in ("codex", "firejail", "darkman", "fzf", "tmux"):
+        for name in ("codex", "darkman", "fzf", "tmux"):
             path = self.bin / name
             path.write_text(MOCK)
             path.chmod(0o755)
@@ -102,11 +85,9 @@ class LauncherTests(unittest.TestCase):
             XDG_DATA_HOME=str(self.home / ".local/share"),
             XDG_STATE_HOME=str(self.home / ".local/state"),
             CX_PYTHON=sys.executable,
-            CX_SANDBOX_DOCKER="0",
             PATH=f"{self.bin}:{os.environ['PATH']}",
             TEST_CODEX=str(self.root / "codex.jsonl"),
             TEST_FZF=str(self.root / "fzf.json"),
-            TEST_FIREJAIL=str(self.root / "firejail.json"),
         )
         for key in (
             "GIT_DIR",
@@ -520,23 +501,23 @@ class LauncherTests(unittest.TestCase):
         self.assertIn("--remote cannot be combined", result.stderr)
         self.assertFalse(self.calls())
 
-    def test_sandbox_wraps_codex_and_preserves_state(self):
+    def test_sandbox_uses_native_workspace_permissions(self):
         result = self.run_cx("--sandbox", "-m", "example")
         self.assertEqual(result.returncode, 0, result.stderr)
-        options = json.loads((self.root / "firejail.json").read_text())
-        self.assertIn(f"--read-only={self.home}", options)
-        self.assertIn(f"--read-write={self.repo}", options)
-        self.assertIn(f"--read-write={self.codex_home}", options)
-        self.assertIn(f"--read-only={self.home / '.config/git'}", options)
-        call = self.calls()[0]
-        self.assertIn("--no-daemon", call["args"])
-        self.assertIn(
-            "--dangerously-bypass-approvals-and-sandbox", call["args"]
+        call, = self.calls()
+        self.assertEqual(
+            call["args"],
+            [
+                "--no-daemon",
+                "--sandbox", "workspace-write",
+                "--ask-for-approval", "on-request",
+                "--cd", str(self.repo),
+                "-c", 'tui.resume_cwd="current"',
+                "-m", "example",
+            ],
         )
         self.assertEqual(call["codex_home"], str(self.codex_home))
-        sandbox_home = self.home / ".local/state/codex/sandbox-home"
-        self.assertEqual(call["home"], str(sandbox_home))
-        self.assertFalse(list(sandbox_home.iterdir()))
+        self.assertEqual(call["home"], str(self.home))
 
     def test_darkman_changes_only_the_managed_theme(self):
         path = self.codex_home / "config.toml"
@@ -551,50 +532,14 @@ class LauncherTests(unittest.TestCase):
         self.assertIn("# retain comment", path.read_text())
         self.assertIn("# theme comment", path.read_text())
 
-    def test_overlapping_sandboxes_keep_home_until_last_exit(self):
-        def start(name):
-            gate = self.root / name
-            process = subprocess.Popen(
-                [str(LAUNCHER), "--sandbox"],
-                cwd=self.repo,
-                env=self.env | {"TEST_GATE": str(gate)},
-                start_new_session=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-
-            def stop():
-                if process.poll() is None:
-                    os.killpg(process.pid, signal.SIGTERM)
-                    process.wait(timeout=5)
-
-            self.addCleanup(stop)
-            deadline = time.monotonic() + 5
-            while not Path(str(gate) + ".ready").exists():
-                self.assertIsNone(
-                    process.poll(), "sandbox exited before becoming ready"
-                )
-                self.assertLess(
-                    time.monotonic(), deadline, "sandbox did not become ready"
-                )
-                time.sleep(0.01)
-            return process, gate
-
-        first, first_gate = start("first")
-        second, second_gate = start("second")
-        sandbox_home = self.home / ".local/state/codex/sandbox-home"
-        first_gate.touch()
-        self.assertEqual(first.wait(timeout=5), 0)
-        self.assertTrue((sandbox_home / ".local").is_symlink())
-        self.assertTrue((sandbox_home / ".config").is_symlink())
-        self.assertTrue(
-            (
-                sandbox_home.parent / "sandbox-home-users" / str(second.pid)
-            ).exists()
-        )
-        second_gate.touch()
-        self.assertEqual(second.wait(timeout=5), 0)
-        self.assertFalse(list(sandbox_home.iterdir()))
+    def test_sandbox_resumes_in_current_checkout(self):
+        result = self.run_cx("--sandbox", "--session", "fixture", "--no-daemon")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        args = self.calls()[0]["args"]
+        self.assertEqual(args.count("--no-daemon"), 1)
+        self.assertEqual(args[args.index("--cd") + 1], str(self.repo))
+        self.assertIn('tui.resume_cwd="current"', args)
+        self.assertEqual(args[args.index("resume") + 1], "fixture")
 
     def test_tmux_prompt_palette_and_tty_are_scoped_and_restored(self):
         for mode, arguments, palette in (

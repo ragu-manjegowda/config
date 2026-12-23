@@ -4,9 +4,6 @@ set -uo pipefail
 export VISUAL="${VISUAL:-nvim}"
 
 config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
-data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
-state_home="${XDG_STATE_HOME:-$HOME/.local/state}"
-cache_home="${XDG_CACHE_HOME:-$HOME/.cache}"
 export CODEX_HOME="${CODEX_HOME:-$config_home/codex}"
 python="${CX_PYTHON:-$HOME/.local/share/venv/bin/python}"
 tools="$config_home/codex/tools.py"
@@ -17,9 +14,6 @@ vpn_command=()
 picker=0
 session=
 git_root=
-sandbox_home="$state_home/codex/sandbox-home"
-users="$state_home/codex/sandbox-home-users"
-marker=
 child=
 check_daemon_on_exit=0
 theme_pane=
@@ -34,9 +28,8 @@ Launch Codex with the shared Solarized theme and normal Codex state/auth.
 
   --inference Use the inference profile for this
               launch only. Does not change your ChatGPT login or enable VPN.
-  --sandbox   Require a Git checkout root and use oc-style Firejail isolation.
-              Auto-allow Codex inside it, disable shared-daemon execution, and
-              keep normal Codex config/sessions and developer tool state visible.
+  --sandbox   Run from a Git checkout root with Codex's workspace sandbox,
+              on-request approvals, and the shared daemon disabled.
   --vpn       Route Codex HTTP(S) requests through the isolated Prisma Access
               VPN. Requires prisma-access-agent. Connect if needed and start
               Codex without the shared daemon.
@@ -128,7 +121,6 @@ select_session() {
 }
 
 cleanup() (
-    local path pid
     if [[ -n "$theme_pane" ]]; then
         if [[ -n "$pane_style" ]]; then
             tmux set-option -p -t "$theme_pane" window-style "$pane_style"
@@ -143,21 +135,6 @@ cleanup() (
     fi
     if [[ "$check_daemon_on_exit" -eq 1 ]]; then
         "$python" "$tools" stop-idle-daemon >/dev/null 2>&1 || true
-    fi
-    [[ -n "$marker" ]] || return 0
-    exec 9>"$state_home/codex/sandbox-home.lock" || return 1
-    flock -x 9 || return 1
-    rm -f "$marker"
-    for path in "$users"/*; do
-        [[ -e "$path" ]] || continue
-        pid=${path##*/}
-        if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
-            return 0
-        fi
-        rm -f "$path"
-    done
-    if [[ "$sandbox_home" == "$state_home/codex/sandbox-home" && -d "$sandbox_home" ]]; then
-        (shopt -s dotglob nullglob; rm -rf -- "$sandbox_home"/*)
     fi
 )
 
@@ -197,77 +174,6 @@ terminate() {
         wait "$child" 2>/dev/null || true
     fi
     exit "$status"
-}
-
-launch_sandbox() {
-    command -v firejail >/dev/null 2>&1 || { printf 'cx: firejail not found\n' >&2; return 1; }
-    command -v flock >/dev/null 2>&1 || { printf 'cx: flock not found\n' >&2; return 1; }
-    local binary path rc
-    binary=$(command -v codex) || return 1
-    local -a writable firejail_args
-    writable=("$CODEX_HOME" "$cache_home" "$data_home" "$state_home"
-        "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.npm" "$HOME/.config/npm"
-        "$config_home/nvim" "$data_home/nvim" "$cache_home/nvim" "$state_home/nvim"
-        "$config_home/bundler" "$config_home/pnpm" "$config_home/yarn"
-        "$config_home/uv" "$config_home/pip" "$config_home/pypoetry"
-        "$config_home/bun" "$config_home/cargo" "$config_home/rustup" "$config_home/go"
-        "$HOME/.cargo" "$HOME/.rustup" "$HOME/.bun" "$HOME/.bundle"
-        "$HOME/.pnpm-store" "$HOME/.yarn" "$HOME/.m2" "$HOME/.gradle"
-        "$HOME/.java" "$HOME/.nuget" "$HOME/.dotnet" "$HOME/go"
-        "$data_home/bundler" "$cache_home/bundler")
-    for path in "${writable[@]}"; do mkdir -p "$path" || return 1; done
-    mkdir -p "$state_home/codex" || return 1
-    marker="$users/$$"
-    trap cleanup EXIT
-    trap 'terminate INT 130' INT
-    trap 'terminate TERM 143' TERM
-    trap 'terminate HUP 129' HUP
-    # Serialize setup with final cleanup so another launch cannot lose its HOME
-    # links while the previous sandbox is exiting. The lock stays on the host.
-    (
-        exec 9>"$state_home/codex/sandbox-home.lock" || exit 1
-        flock -x 9 || exit 1
-        mkdir -p "$sandbox_home" "$users" || exit 1
-        # Keep installed HOME-based launchers and user config resolvable.
-        if [[ ! -e "$sandbox_home/.local" ]]; then
-            ln -s "$HOME/.local" "$sandbox_home/.local" || exit 1
-        fi
-        if [[ ! -e "$sandbox_home/.config" ]]; then
-            ln -s "$config_home" "$sandbox_home/.config" || exit 1
-        fi
-        printf '%s\n' "$$" >"$marker"
-    ) || return 1
-    firejail_args=(--quiet --allusers --read-only="$HOME" --read-write="$git_root"
-        --private-cwd="$git_root" --env="HOME=$sandbox_home" --env="CODEX_HOME=$CODEX_HOME"
-        --env="XDG_CONFIG_HOME=$config_home" --env="XDG_DATA_HOME=$data_home"
-        --env="XDG_STATE_HOME=$state_home" --env="XDG_CACHE_HOME=$cache_home"
-        --env="BUNDLE_USER_HOME=$data_home/bundler" --env="BUNDLE_USER_CACHE=$cache_home/bundler"
-        --env="BUNDLE_USER_CONFIG=$config_home/bundler/config"
-        '--ignore=read-only ${HOME}/.rustup' '--ignore=read-only ${HOME}/.local/lib'
-        '--ignore=read-only ${HOME}/.config/nvim' '--ignore=read-only ${HOME}/.local/share/nvim'
-        '--ignore=read-only ${HOME}/.local/state/nvim'
-        --noblacklist="$HOME/.rustup" --noblacklist="$config_home/git"
-        --noblacklist="$config_home/nvim" --noblacklist="$data_home/nvim"
-        --noblacklist="$state_home/nvim" --noblacklist="$cache_home/nvim"
-        --noblacklist="$cache_home/ms-playwright" --noblacklist="$cache_home/ms-playwright-mcp")
-    for path in "${writable[@]}"; do firejail_args+=(--read-write="$path"); done
-    for path in "$HOME/.npmrc" "$HOME/.yarnrc" "$HOME/.yarnrc.yml" "$HOME/.pypirc"; do
-        [[ ! -e "$path" ]] || firejail_args+=(--read-write="$path")
-    done
-    [[ ! -e "$config_home/git" ]] || firejail_args+=(--read-only="$config_home/git")
-    if [[ "${CX_SANDBOX_DOCKER:-auto}" != 0 ]] && command -v docker >/dev/null 2>&1 && timeout 2 docker info >/dev/null 2>&1; then
-        for path in /var/run/docker.sock /run/docker.sock; do
-            [[ ! -S "$path" ]] || firejail_args+=(--noblacklist="$path" --read-write="$path")
-        done
-    fi
-    "${vpn_command[@]}" firejail "${firejail_args[@]}" "$binary" --no-daemon \
-        --dangerously-bypass-approvals-and-sandbox --cd "$git_root" \
-        -c 'tui.resume_cwd="current"' "$@" <&0 &
-    child=$!
-    wait "$child"
-    rc=$?
-    child=
-    return "$rc"
 }
 
 case "${1:-}" in
@@ -324,7 +230,11 @@ fi
 if [[ "$vpn" -eq 1 ]]; then
     vpn_command=(/usr/bin/python3 "$config_home/codex/prisma_vpn.py")
 fi
-if [[ ( "$vpn" -eq 1 || "$inference" -eq 1 ) && "$sandbox" -eq 0 && "$no_daemon" -eq 0 ]]; then
+if [[ "$sandbox" -eq 1 ]]; then
+    arguments=(--sandbox workspace-write --ask-for-approval on-request
+        --cd "$git_root" -c 'tui.resume_cwd="current"' "${arguments[@]}")
+fi
+if [[ ( "$vpn" -eq 1 || "$sandbox" -eq 1 || "$inference" -eq 1 ) && "$no_daemon" -eq 0 ]]; then
     arguments=(--no-daemon "${arguments[@]}")
 fi
 if command -v darkman >/dev/null 2>&1; then
@@ -336,10 +246,6 @@ trap 'terminate INT 130' INT
 trap 'terminate TERM 143' TERM
 trap 'terminate HUP 129' HUP
 set_terminal_theme || exit $?
-if [[ "$sandbox" -eq 1 ]]; then
-    launch_sandbox "${arguments[@]}"
-    exit $?
-fi
 if uses_shared_tui "${arguments[@]}"; then
     check_daemon_on_exit=1
 fi
