@@ -26,13 +26,15 @@ def stop(process):
                      "requires Xvfb, rofi and xwininfo")
 class RofiSizingTests(unittest.TestCase):
     def measure(self, width, height, dpi):
+        size = f"{width}x{height}"
         with tempfile.TemporaryDirectory() as directory:
             read_fd, write_fd = os.pipe()
             server = menu = None
             try:
                 server = subprocess.Popen(
-                    ["Xvfb", "-displayfd", str(write_fd), "-screen", "0", f"{width}x{height}x24",
-                     "-nolisten", "tcp", "-dpi", str(dpi)], pass_fds=(write_fd,),
+                    ["Xvfb", "-displayfd", str(write_fd), "-screen", "0", f"{size}x24",
+                     "-crtcs", f"1@{size}", "-nolisten", "tcp", "-dpi", str(dpi)],
+                    pass_fds=(write_fd,),
                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 os.close(write_fd)
                 write_fd = None

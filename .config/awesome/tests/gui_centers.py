@@ -118,6 +118,7 @@ class CenterGuiFixture(unittest.TestCase):
             self.environment["GUI_SCENARIO"] = "offline"
         elif self._testMethodName == "test_retained_notification_click":
             self.environment["GUI_SCENARIO"] = "empty_inbox"
+        size = f"{width}x{height}"
         read_fd, write_fd = os.pipe()
         try:
             server = subprocess.Popen(
@@ -127,7 +128,10 @@ class CenterGuiFixture(unittest.TestCase):
                     str(write_fd),
                     "-screen",
                     "0",
-                    f"{width}x{height}x24",
+                    f"{size}x24",
+                    # Match the RandR mode to the framebuffer size on Xvfb 26.1.
+                    "-crtcs",
+                    f"1@{size}",
                     "-nolisten",
                     "tcp",
                     "-dpi",
@@ -180,6 +184,12 @@ class CenterGuiFixture(unittest.TestCase):
         )
         self.assertIsNone(
             self.process.poll(), (self.artifacts / "awesome.log").read_text()
+        )
+        screen = self.state()["screen"]
+        self.assertEqual(
+            (screen["width"], screen["height"]),
+            (int(width), int(height)),
+            "Awesome did not detect the requested Xvfb monitor size",
         )
 
     def wait(self, predicate, description, timeout=12):
